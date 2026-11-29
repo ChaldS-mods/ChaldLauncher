@@ -89,21 +89,20 @@ install_keyring() {
     fi
 }
 
-# Берём последний релиз со страницы /releases/latest и собираем URL AppImage
+# Берём последний релиз и ищем в нём реальный AppImage по API GitHub.
+# Раньше имя собиралось как linux-x86_64, но сборка публикует linux-x64.
 resolve_appimage_url() {
     DOWNLOAD_URL=""
-    local html tag ver code final_url
+    local html api_json tag ver code final_url urls candidate
 
     step "Читаю ${RELEASES_URL}"
     html=$(mktemp)
+    api_json=$(mktemp)
 
     # Следим за редиректом /latest → /tag/vX.Y.Z
     final_url=$(curl -sS -L -A "$CURL_UA" --connect-timeout 15 --max-time 45 \
         -o "$html" -w "%{url_effective}" \
         "$RELEASES_URL" 2>/dev/null || true)
-
-    code=$(curl -sS -A "$CURL_UA" --connect-timeout 10 --max-time 15 \
-        -o /dev/null -w "%{http_code}" -I "$RELEASES_URL" 2>/dev/null || echo "000")
 
     # 1) Тег из финального URL после редиректа
     tag=$(printf '%s' "$final_url" | grep -oE 'tag/[^/[:space:]?#]+' | head -n1 | cut -d/ -f2 || true)
@@ -117,12 +116,57 @@ resolve_appimage_url() {
     rm -f "$html"
 
     if [[ -z "$tag" ]]; then
+        rm -f "$api_json"
         fail "Не удалось определить версию релиза. Открой ${RELEASES_URL}"
     fi
     ok "Релиз: ${tag}"
-
     ver="${tag#v}"
-    DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${tag}/ChaldLauncher-${ver}-linux-x86_64.AppImage"
+
+    step "Ищу AppImage в релизе..."
+    if curl -fsSL -A "$CURL_UA" --connect-timeout 15 --max-time 45 \
+        -o "$api_json" \
+        "https://api.github.com/repos/${REPO}/releases/tags/${tag}" 2>/dev/null; then
+
+        urls=$(grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]+\.AppImage"' "$api_json" \
+            | sed -E 's/^.*"browser_download_url"[[:space:]]*:[[:space:]]*"([^"]+)".*$/\1/' || true)
+
+        # 1) Канонический файл, который использует автообновление
+        DOWNLOAD_URL=$(printf '%s\n' "$urls" \
+            | grep -E "/ChaldLauncher-${ver}-linux-x64\.AppImage$" | head -n1 || true)
+
+        # 2) Любая linux-x64 сборка (например, с суффиксом ubuntu-22.04-x64)
+        if [[ -z "$DOWNLOAD_URL" ]]; then
+            DOWNLOAD_URL=$(printf '%s\n' "$urls" \
+                | grep -E '/ChaldLauncher-.*linux-x64.*\.AppImage$' | head -n1 || true)
+        fi
+
+        # 3) Любой AppImage в релизе
+        if [[ -z "$DOWNLOAD_URL" ]]; then
+            DOWNLOAD_URL=$(printf '%s\n' "$urls" | grep -E '\.AppImage$' | head -n1 || true)
+        fi
+    fi
+    rm -f "$api_json"
+
+    # Fallback на старые/предсказуемые имена, если API недоступен
+    if [[ -z "$DOWNLOAD_URL" ]]; then
+        for candidate in \
+            "ChaldLauncher-${ver}-linux-x64.AppImage" \
+            "ChaldLauncher-${ver}-linux-x86_64.AppImage" \
+            "ChaldLauncher-${ver}-linux-x64-ubuntu-22.04-x64.AppImage" \
+            "ChaldLauncher-${ver}-linux-x64-ubuntu-24.04-x64.AppImage"; do
+            candidate="https://github.com/${REPO}/releases/download/${tag}/${candidate}"
+            code=$(curl -sS -A "$CURL_UA" --connect-timeout 10 --max-time 20 \
+                -o /dev/null -w "%{http_code}" -I "$candidate" 2>/dev/null || echo "000")
+            if [[ "$code" == "200" || "$code" == "301" || "$code" == "302" ]]; then
+                DOWNLOAD_URL="$candidate"
+                break
+            fi
+        done
+    fi
+
+    if [[ -z "$DOWNLOAD_URL" ]]; then
+        fail "В релизе ${tag} не найден AppImage. Открой https://github.com/${REPO}/releases/tag/${tag}"
+    fi
 
     step "Проверяю AppImage..."
     code=$(curl -sS -A "$CURL_UA" --connect-timeout 10 --max-time 20 \
