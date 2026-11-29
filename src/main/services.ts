@@ -12,6 +12,7 @@ import { ServerStore } from './serverStore';
 import { InstanceStore, type InstanceCtx } from './instances';
 import { installVersion } from './installer';
 import { downloadFile } from './download';
+import { installBuiltinMods } from './builtinMods';
 import { exportInstance, inspectPack, installedIndexFor, cfInstalledIndexFor, packToPlan, type ChaldPack, type ExportResult, type PackSummary } from './chaldpack';
 import { randomBytes } from 'node:crypto';
 import { writeJsonAtomic } from './storage';
@@ -278,8 +279,23 @@ export class Services {
         } else {
           await this.instances.patchInternal(id, { installed: true, versionId });
         }
+        let builtinNote: string | null = null;
+        try {
+          const installed = await installBuiltinMods({
+            gameDir: await this.instances.gameDir(id),
+            mcVersion: target.mcVersion,
+            loaderType: target.loader.type,
+            loaderVersion: target.loader.version,
+            signal: ac.signal,
+            onProgress: (label) => emit(label, null),
+          });
+          if (installed.length) builtinNote = `Вшитые моды: ${installed.join(', ')}`;
+        } catch (e) {
+          if (isAbort(e) || ac.signal.aborted) throw e;
+          builtinNote = `Не удалось установить вшитый мод: ${e instanceof Error ? e.message : String(e)}`;
+        }
         this.installs.delete(id);
-        emit(change ? 'Версия изменена' : 'Установка завершена', 1, 'done');
+        emit(change ? 'Версия изменена' : 'Установка завершена', 1, 'done', builtinNote);
       } catch (e) {
         this.installs.delete(id);
         if (isAbort(e) || ac.signal.aborted) emit('Установка отменена', null, 'cancelled');

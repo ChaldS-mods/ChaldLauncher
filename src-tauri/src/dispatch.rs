@@ -7,7 +7,7 @@ use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::errors::{fail, ok, AppError, AppResult};
-use crate::{ai, archive, chaldpack, content, curseforge, dns, friends, game, improve, installer, launcher_import, mod_deps, modrinth, mojang, net, persistent_servers, server_config, studio, update, versions, versionchange};
+use crate::{ai, archive, builtin_mods, chaldpack, content, curseforge, dns, friends, game, improve, installer, launcher_import, mod_deps, modrinth, mojang, net, persistent_servers, server_config, studio, update, versions, versionchange};
 use crate::instances;
 use crate::java;
 use crate::mem;
@@ -1418,8 +1418,8 @@ pub(crate) async fn install_instance(
     state.installs.lock().unwrap().remove(id);
     match result {
         Ok(version_id) => {
+            let game_dir = instances::game_dir_of(&state.data_dir, &settings, id)?;
             if let Some(change) = &change {
-                let game_dir = instances::game_dir_of(&state.data_dir, &settings, id)?;
                 if change.backup_saves {
                     emit("Копирую миры в резервную копию…", None);
                     versionchange::backup_saves(&game_dir, &change.old_mc_version)?;
@@ -1440,6 +1440,18 @@ pub(crate) async fn install_instance(
             } else {
                 instances::patch_installed(&state.data_dir, &settings, id, &version_id)?;
             }
+            let builtin_note = match builtin_mods::install_for_instance(
+                &game_dir,
+                &target.mc_version,
+                &target.loader_type,
+                target.loader_version.as_deref(),
+            )
+            .await
+            {
+                Ok(installed) if installed.is_empty() => None,
+                Ok(installed) => Some(format!("Вшитые моды: {}", installed.join(", "))),
+                Err(error) => Some(format!("Не удалось установить вшитый мод: {}", error.message)),
+            };
             game::emit(
                 app,
                 "op:progress",
@@ -1450,7 +1462,7 @@ pub(crate) async fn install_instance(
                     "label": if change.is_some() { "Версия изменена" } else { "Установка завершена" },
                     "fraction": 1.0,
                     "status": "done",
-                    "message": null,
+                    "message": builtin_note,
                 }),
             );
             Ok(())

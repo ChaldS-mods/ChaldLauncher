@@ -1,6 +1,7 @@
 mod ai;
 mod archive;
 mod auth;
+mod builtin_mods;
 mod chaldpack;
 mod config;
 mod content;
