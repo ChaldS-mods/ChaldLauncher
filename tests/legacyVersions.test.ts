@@ -66,7 +66,7 @@ describe('legacy (virtual) assets', () => {
       await fs.writeFile(source, 'png');
       const targets = virtualAssetTargets(assets, 'legacy', objects);
       expect(targets).toHaveLength(2);
-      expect(path.relative(virtualAssetsDir(assets, 'legacy'), targets[0]!.dest)).toBe('icons/icon_16x16.png');
+      expect(path.relative(virtualAssetsDir(assets, 'legacy'), targets[0]!.dest).split(path.sep).join('/')).toBe('icons/icon_16x16.png');
 
       expect(missingVirtualAssets(assets, 'legacy', objects)).toBe(2);
       await materializeVirtualAssets(assets, 'legacy', objects);
