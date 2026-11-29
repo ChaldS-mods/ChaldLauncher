@@ -232,6 +232,17 @@ export interface IpcContract {
   'friends:groupDelete': Ch<{ groupId: number }, unknown>;
   'friends:groupThread': Ch<{ groupId: number; afterId?: number }, { messages: import('./types').ChaldMessage[]; group: import('./types').ChaldGroup | null }>;
   'friends:groupSend': Ch<{ groupId: number; body: string; kind?: 'text' | 'image' | 'share'; meta?: string | Record<string, unknown> }, { message: import('./types').ChaldMessage }>;
+
+  /** Technical support (the same Chald server as friends; /support website uses these too). */
+  'support:config': Ch<void, import('./types').SupportConfig>;
+  'support:tickets': Ch<void, import('./types').SupportTicketsResult>;
+  'support:create': Ch<{ subject: string; message: string; priority?: 'low' | 'normal' | 'high' | 'urgent' }, { ok: boolean; ticket: import('./types').SupportTicket }>;
+  'support:ticket': Ch<{ ticketId: number; afterId?: number }, import('./types').SupportTicketDetail>;
+  'support:reply': Ch<{ ticketId: number; body: string }, { ok: boolean; message: import('./types').SupportMessage }>;
+  'support:close': Ch<{ ticketId: number }, { ok: boolean }>;
+  /** Agents only: assign a ticket to any support agent. */
+  'support:assign': Ch<{ ticketId: number; agentUserId: number }, { ok: boolean }>;
+
   'overlay:show': Ch<void, boolean>;
   'overlay:startCall': Ch<{ userId: number; name?: string; mcName?: string; groupId?: number | null; memberIds?: number[] }, boolean>;
   'overlay:toggle': Ch<void, boolean>;

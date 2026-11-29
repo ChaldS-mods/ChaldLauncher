@@ -9,6 +9,7 @@
 }
 
 :root {
+  color-scheme: dark; /* native form controls (including select popups) follow the dark theme */
   /* palette */
   --bg: #020d18;
   --bg-deep: #010912;

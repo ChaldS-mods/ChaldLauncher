@@ -68,6 +68,7 @@ export const NAV_PAGES: { page: Page; labelKey: string; icon: string }[] = [
   { page: 'resourcepacks', labelKey: 'nav.resourcepacks', icon: 'image' },
   { page: 'wardrobe', labelKey: 'nav.wardrobe', icon: 'shirt' },
   { page: 'friends', labelKey: 'nav.friends', icon: 'user' },
+  { page: 'support', labelKey: 'nav.support', icon: 'heart' },
   { page: 'ai', labelKey: 'nav.ai', icon: 'send' },
   { page: 'studio', labelKey: 'nav.studio', icon: 'wrench' },
   { page: 'plugins', labelKey: 'nav.plugins', icon: 'puzzle' },

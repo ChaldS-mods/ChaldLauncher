@@ -104,6 +104,8 @@ pub struct Settings {
     pub friends_server_url: String,
     /// Developer mode: shows the separate Chald Studio tab.
     pub developer_mode: bool,
+    /// Never open the automatic "repair build" menu after a game exit or crash.
+    pub dont_show_repair_menu: bool,
 }
 
 impl Default for Settings {
@@ -185,6 +187,7 @@ impl Default for Settings {
             launcher_import_seen: false,
             friends_server_url: FRIENDS_SERVER.to_string(),
             developer_mode: false,
+            dont_show_repair_menu: false,
         }
     }
 }
@@ -267,6 +270,7 @@ const PATCH_KEYS: &[&str] = &[
     "launcherImportSeen",
     "friendsServerUrl",
     "developerMode",
+    "dontShowRepairMenu",
 ];
 
 impl Settings {

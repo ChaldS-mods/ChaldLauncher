@@ -49,12 +49,12 @@ export function instanceMenuItems(inst: InstanceView, open: (d: InstanceDialog) 
       onClick: () => open({ kind: 'version', id: inst.id }),
       disabled: busy || inst.mcVersion === '?', // '?' = instance.json is unreadable
     },
-    {
+    ...(useStore.getState().settings?.dontShowRepairMenu ? [] : [{
       label: t('instances.repair'),
       icon: 'wrench',
       onClick: () => useStore.getState().openRepair(inst.id),
       disabled: busy,
-    },
+    }]),
     {
       label: t('action.install'),
       icon: 'download',

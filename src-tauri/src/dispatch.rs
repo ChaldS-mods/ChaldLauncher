@@ -52,7 +52,7 @@ fn window_control(app: &tauri::AppHandle, action: &str) -> AppResult<()> {
     match action {
         "minimize" => window.minimize()?,
         "maximize" => {
-            // The launcher starts fullscreen; the titlebar button toggles it back on/off.
+            // The launcher starts maximized (taskbar stays visible); the titlebar button restores/maximizes.
             if window.is_fullscreen()? {
                 window.set_fullscreen(false)?;
             } else if window.is_maximized()? {
@@ -850,7 +850,7 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
         "ai:undo" => ai::undo_last(app, state).await,
         "ai:undoLog" => Ok(ai::undo_log(state)),
 
-        c if c.starts_with("friends:") => {
+        c if c.starts_with("friends:") || c.starts_with("support:") => {
             let settings = state.settings.get()?;
             let account = friends::Account::from_state(&state.auth.state(&settings));
             match state.friends.handle(c, &arg, &account).await {

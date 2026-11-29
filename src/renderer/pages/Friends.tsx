@@ -1269,7 +1269,7 @@ export function FriendsPage() {
           padding: 8px; border-radius: 12px;
           background: linear-gradient(135deg, rgba(59,130,246,0.2), rgba(168,85,247,0.12));
         }
-        .msg-me__name { font-weight: 700; font-size: 14px; }
+        .msg-me__name { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
         .msg-me__status { font-size: 11px; color: #86efac; }
         .msg-add { display: flex; gap: 6px; }
         .msg-add .input { flex: 1; font-size: 13px; }
@@ -1282,16 +1282,17 @@ export function FriendsPage() {
         .msg-req__name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .msg-convos { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
         .msg-convo {
-          display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center;
+          display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center;
           padding: 8px; border-radius: 12px; border: 1px solid transparent;
           background: transparent; color: inherit; text-align: left; cursor: pointer;
-          width: 100%;
+          width: 100%; min-width: 0;
         }
         .msg-convo:hover { background: rgba(255,255,255,0.04); }
         .msg-convo.is-active { background: rgba(59,130,246,0.15); border-color: rgba(59,130,246,0.35); }
-        .msg-convo__top { display: flex; justify-content: space-between; gap: 6px; }
-        .msg-convo__name { font-weight: 650; font-size: 13px; }
-        .msg-convo__time { font-size: 10px; color: var(--muted, #8b9bb8); }
+        .msg-convo__body { min-width: 0; }
+        .msg-convo__top { display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+        .msg-convo__name { font-weight: 650; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .msg-convo__time { font-size: 10px; color: var(--muted, #8b9bb8); flex: none; }
         .msg-convo__preview {
           font-size: 12px; color: var(--muted, #8b9bb8);
           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px;

@@ -76,7 +76,8 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     ...fitWindowSize(screen.getPrimaryDisplay().workAreaSize),
     frame: false,
-    fullscreen: true,
+    // Maximized (not fullscreen): fills the work area but leaves the OS taskbar visible.
+    fullscreen: false,
     show: false,
     backgroundColor: '#020D18',
     title: PROFILE ? `ChaldLauncher [${PROFILE}]` : 'ChaldLauncher',
@@ -88,6 +89,7 @@ function createWindow(): void {
       webSecurity: true,
     },
   });
+  mainWindow.maximize();
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   // Fallback: some environments never fire ready-to-show and the window stays invisible forever.
   setTimeout(() => {

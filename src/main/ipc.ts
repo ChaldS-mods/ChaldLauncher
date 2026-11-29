@@ -281,7 +281,7 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     if (!w) return;
     if (action === 'minimize') w.minimize();
     else if (action === 'maximize') {
-      // The launcher starts fullscreen; the titlebar button toggles it back on/off.
+      // The launcher starts maximized (taskbar stays visible); the titlebar button restores/maximizes.
       if (w.isFullScreen()) w.setFullScreen(false);
       else if (w.isMaximized()) w.unmaximize();
       else w.maximize();
@@ -838,6 +838,34 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
       meta: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
     }).parse(arg);
     return s.friends.sendGroupMessage(body.groupId, body.body, body.kind ?? 'text', body.meta);
+  });
+
+  // Technical support (the same Chald server as friends)
+  handle('support:config', () => s.friends.supportConfig());
+  handle('support:tickets', () => s.friends.supportTickets());
+  handle('support:create', (arg) => {
+    const body = z.object({
+      subject: z.string().min(3).max(120),
+      message: z.string().min(1).max(4000),
+      priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
+    }).parse(arg);
+    return s.friends.supportCreate(body.subject, body.message, body.priority ?? 'normal');
+  });
+  handle('support:ticket', (arg) => {
+    const body = z.object({ ticketId: z.number().int().positive(), afterId: z.number().int().nonnegative().optional() }).parse(arg);
+    return s.friends.supportTicket(body.ticketId, body.afterId ?? 0);
+  });
+  handle('support:reply', (arg) => {
+    const body = z.object({ ticketId: z.number().int().positive(), body: z.string().min(1).max(4000) }).parse(arg);
+    return s.friends.supportReply(body.ticketId, body.body);
+  });
+  handle('support:close', (arg) => {
+    const body = z.object({ ticketId: z.number().int().positive() }).parse(arg);
+    return s.friends.supportClose(body.ticketId);
+  });
+  handle('support:assign', (arg) => {
+    const body = z.object({ ticketId: z.number().int().positive(), agentUserId: z.number().int().positive() }).parse(arg);
+    return s.friends.supportAssign(body.ticketId, body.agentUserId);
   });
 
   handle('overlay:toggle', () => {

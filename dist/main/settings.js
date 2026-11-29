@@ -54,6 +54,7 @@ exports.DEFAULT_SETTINGS = {
     height: 720,
     fullscreen: false,
     closeBehavior: 'quit',
+    dontShowRepairMenu: false,
     checkUpdates: true,
     autoDownloadUpdates: true,
     autoInstallUpdates: true,

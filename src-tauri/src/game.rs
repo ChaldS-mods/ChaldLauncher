@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -27,6 +27,8 @@ type Logs = Arc<Mutex<HashMap<String, Vec<String>>>>;
 pub struct GameManager {
     running: Running,
     logs: Logs,
+    /// Instances stopped by the launcher's Stop button: their clean exit is expected, not an error.
+    stopped_by_launcher: Arc<Mutex<HashSet<String>>>,
 }
 
 impl GameManager {
@@ -85,6 +87,9 @@ impl GameManager {
     }
 
     pub fn stop(&self, id: &str) {
+        if self.running.lock().unwrap().contains_key(id) {
+            self.stopped_by_launcher.lock().unwrap().insert(id.to_string());
+        }
         if let Some(handle) = self.running.lock().unwrap().get(id).cloned() {
             if let Ok(mut child) = handle.lock() {
                 let _ = child.kill();
@@ -192,6 +197,7 @@ impl GameManager {
         let stderr = child.stderr.take();
 
         self.logs.lock().unwrap().insert(id.to_string(), Vec::new());
+        self.stopped_by_launcher.lock().unwrap().remove(id);
         let handle: ChildHandle = Arc::new(Mutex::new(child));
         self.running.lock().unwrap().insert(id.to_string(), handle.clone());
 
@@ -218,6 +224,7 @@ impl GameManager {
 
         let running = self.running.clone();
         let logs = self.logs.clone();
+        let stopped_by_launcher = self.stopped_by_launcher.clone();
         let app = app.clone();
         let data = data.to_path_buf();
         let settings = settings.clone();
@@ -236,23 +243,40 @@ impl GameManager {
                 }
             };
             running.lock().unwrap().remove(&id);
+            let expected_stop = stopped_by_launcher.lock().unwrap().remove(&id);
             let code = status.and_then(|status| status.code());
-            let crashed = code.map(|code| code != 0).unwrap_or(true);
+            // Closing the Minecraft window by hand returns code 0. The launcher did not ask for it,
+            // so report it as an error instead of a clean exit.
+            let manual_close = !expected_stop && code == Some(0);
+            // A stop requested by the launcher is never reported as a crash, even if the OS returns a non-zero kill code.
+            let crashed = if expected_stop {
+                false
+            } else {
+                manual_close || code.map(|code| code != 0).unwrap_or(true)
+            };
             push_log(
                 &logs,
                 &app,
                 &id,
                 format!("[launcher] процесс завершён, код: {}", code.map(|c| c.to_string()).unwrap_or_else(|| "?".to_string())),
             );
-            emit(
-                &app,
-                "game:status",
-                json!({
-                    "instanceId": id,
-                    "status": if crashed { "crashed" } else { "exited" },
-                    "exitCode": code,
-                }),
-            );
+            if manual_close {
+                push_log(
+                    &logs,
+                    &app,
+                    &id,
+                    "[launcher] ОШИБКА: игра закрыта вручную (не кнопкой «Стоп»). Считаем завершение ошибочным.".to_string(),
+                );
+            }
+            let mut payload = json!({
+                "instanceId": id,
+                "status": if crashed { "crashed" } else { "exited" },
+                "exitCode": code,
+            });
+            if manual_close {
+                payload["reason"] = json!("manual");
+            }
+            emit(&app, "game:status", payload);
             let seconds = started.elapsed().as_secs();
             if seconds > 0 {
                 let _ = instances::add_play_time(&data, &settings, &id, seconds);

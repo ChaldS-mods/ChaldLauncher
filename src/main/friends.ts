@@ -1,4 +1,14 @@
-import type { ChaldFriendsList, ChaldGroup, ChaldMessage, ChaldSessionResult, ChaldUser } from '../shared/types';
+import type {
+  ChaldFriendsList,
+  ChaldGroup,
+  ChaldMessage,
+  ChaldSessionResult,
+  ChaldUser,
+  SupportConfig,
+  SupportTicket,
+  SupportTicketDetail,
+  SupportTicketsResult,
+} from '../shared/types';
 import { AppError } from './errors';
 import { netRequest } from './net';
 import type { SettingsStore } from './settings';
@@ -353,5 +363,41 @@ export class FriendsService {
       kind,
       meta: meta ?? undefined,
     });
+  }
+
+  // ===================== Technical support =====================
+
+  async supportConfig(): Promise<SupportConfig> {
+    return this.request<SupportConfig>('GET', '/chaldfriends/v1/support/config');
+  }
+
+  async supportTickets(): Promise<SupportTicketsResult> {
+    const r = await this.request<SupportTicketsResult | null>('GET', '/chaldfriends/v1/support/tickets');
+    return {
+      tickets: Array.isArray(r?.tickets) ? r!.tickets : [],
+      supportAgent: Boolean(r?.supportAgent),
+      stats: r?.stats ?? undefined,
+    };
+  }
+
+  async supportCreate(subject: string, message: string, priority: 'low' | 'normal' | 'high' | 'urgent' = 'normal'): Promise<{ ok: boolean; ticket: SupportTicket }> {
+    return this.request('POST', '/chaldfriends/v1/support/tickets', { subject, message, priority });
+  }
+
+  async supportTicket(ticketId: number, afterId = 0): Promise<SupportTicketDetail> {
+    const q = afterId > 0 ? `?afterId=${afterId}` : '';
+    return this.request<SupportTicketDetail>('GET', `/chaldfriends/v1/support/tickets/${ticketId}${q}`);
+  }
+
+  async supportReply(ticketId: number, body: string): Promise<{ ok: boolean; message: import('../shared/types').SupportMessage }> {
+    return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/messages`, { body });
+  }
+
+  async supportClose(ticketId: number): Promise<{ ok: boolean }> {
+    return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/close`);
+  }
+
+  async supportAssign(ticketId: number, agentUserId: number): Promise<{ ok: boolean }> {
+    return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/assign`, { agentUserId });
   }
 }

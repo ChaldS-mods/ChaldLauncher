@@ -81,6 +81,8 @@ export interface AppSettings {
   height: number;
   fullscreen: boolean;
   closeBehavior: 'quit' | 'minimize-while-playing';
+  /** Never open the automatic "repair build" menu after a game exit or crash. */
+  dontShowRepairMenu: boolean;
   checkUpdates: boolean;
   /** download a found update in the background */
   autoDownloadUpdates: boolean;
@@ -299,6 +301,8 @@ export interface GameStatusEvent {
   serverId?: string;
   status: 'running' | 'exited' | 'crashed';
   exitCode: number | null;
+  /** The game window was closed by the user, not by the launcher's Stop button. */
+  reason?: 'manual';
 }
 
 /** Something the player should be told about a launch (shown as a toast). */
@@ -735,6 +739,72 @@ export interface ChaldGroup {
   lastMessage?: ChaldMessage | null;
   unread?: number;
   createdAt: number;
+}
+
+/** Technical support ticket on the Chald Friends server (/support website and launcher). */
+export interface SupportAgent {
+  id: number;
+  displayName: string;
+  chaldId?: string;
+  login?: string;
+  mcName?: string;
+  supportAgent: boolean;
+  isAdmin?: boolean;
+  assignedTickets?: number;
+  online?: boolean;
+}
+
+export interface SupportTicket {
+  id: number;
+  /** Human-friendly ticket number, e.g. TK-0001 (derived from the server-side id). */
+  number?: string;
+  userId: number;
+  userName: string;
+  subject: string;
+  /** low | normal | high | urgent */
+  priority: string;
+  /** open | assigned | answered | closed */
+  status: string;
+  assignedAgentId: number;
+  assignedAgentName: string;
+  createdAt: number;
+  updatedAt: number;
+  closedAt: number | null;
+  lastMessage: string;
+  unread: number;
+}
+
+export interface SupportMessage {
+  id: number;
+  ticketId: number;
+  senderId: number;
+  senderName: string;
+  /** user | agent | admin | system */
+  role: string;
+  body: string;
+  createdAt: number;
+  readAt: number | null;
+  mine: boolean;
+}
+
+export interface SupportTicketDetail {
+  ticket: SupportTicket;
+  messages: SupportMessage[];
+  supportAgent: boolean;
+  agents?: SupportAgent[];
+}
+
+export interface SupportTicketsResult {
+  tickets: SupportTicket[];
+  supportAgent: boolean;
+  stats?: Record<string, number>;
+}
+
+export interface SupportConfig {
+  ok: boolean;
+  supportAgent: boolean;
+  agents: SupportAgent[];
+  me: ChaldUser;
 }
 
 export interface ChaldPackSummary {

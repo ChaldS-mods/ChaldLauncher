@@ -111,7 +111,8 @@ function createWindow() {
     mainWindow = new electron_1.BrowserWindow({
         ...(0, windowSize_1.fitWindowSize)(electron_1.screen.getPrimaryDisplay().workAreaSize),
         frame: false,
-        fullscreen: true,
+        // Maximized (not fullscreen): fills the work area but leaves the OS taskbar visible.
+        fullscreen: false,
         show: false,
         backgroundColor: '#020D18',
         title: PROFILE ? `ChaldLauncher [${PROFILE}]` : 'ChaldLauncher',
@@ -123,6 +124,7 @@ function createWindow() {
             webSecurity: true,
         },
     });
+    mainWindow.maximize();
     mainWindow.once('ready-to-show', () => mainWindow?.show());
     // Fallback: some environments never fire ready-to-show and the window stays invisible forever.
     setTimeout(() => {

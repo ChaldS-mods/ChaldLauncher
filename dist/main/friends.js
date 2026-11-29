@@ -292,6 +292,34 @@ class FriendsService {
             meta: meta ?? undefined,
         });
     }
+    // ===================== Technical support =====================
+    async supportConfig() {
+        return this.request('GET', '/chaldfriends/v1/support/config');
+    }
+    async supportTickets() {
+        const r = await this.request('GET', '/chaldfriends/v1/support/tickets');
+        return {
+            tickets: Array.isArray(r?.tickets) ? r.tickets : [],
+            supportAgent: Boolean(r?.supportAgent),
+            stats: r?.stats ?? undefined,
+        };
+    }
+    async supportCreate(subject, message, priority = 'normal') {
+        return this.request('POST', '/chaldfriends/v1/support/tickets', { subject, message, priority });
+    }
+    async supportTicket(ticketId, afterId = 0) {
+        const q = afterId > 0 ? `?afterId=${afterId}` : '';
+        return this.request('GET', `/chaldfriends/v1/support/tickets/${ticketId}${q}`);
+    }
+    async supportReply(ticketId, body) {
+        return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/messages`, { body });
+    }
+    async supportClose(ticketId) {
+        return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/close`);
+    }
+    async supportAssign(ticketId, agentUserId) {
+        return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/assign`, { agentUserId });
+    }
 }
 exports.FriendsService = FriendsService;
 //# sourceMappingURL=friends.js.map

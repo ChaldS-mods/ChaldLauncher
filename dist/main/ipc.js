@@ -307,7 +307,7 @@ function registerIpc(s, trustedOrigins, extra) {
         if (action === 'minimize')
             w.minimize();
         else if (action === 'maximize') {
-            // The launcher starts fullscreen; the titlebar button toggles it back on/off.
+            // The launcher starts maximized (taskbar stays visible); the titlebar button restores/maximizes.
             if (w.isFullScreen())
                 w.setFullScreen(false);
             else if (w.isMaximized())
@@ -882,6 +882,33 @@ function registerIpc(s, trustedOrigins, extra) {
             meta: zod_1.z.union([zod_1.z.string(), zod_1.z.record(zod_1.z.string(), zod_1.z.unknown())]).optional(),
         }).parse(arg);
         return s.friends.sendGroupMessage(body.groupId, body.body, body.kind ?? 'text', body.meta);
+    });
+    // Technical support (the same Chald server as friends)
+    handle('support:config', () => s.friends.supportConfig());
+    handle('support:tickets', () => s.friends.supportTickets());
+    handle('support:create', (arg) => {
+        const body = zod_1.z.object({
+            subject: zod_1.z.string().min(3).max(120),
+            message: zod_1.z.string().min(1).max(4000),
+            priority: zod_1.z.enum(['low', 'normal', 'high', 'urgent']).optional(),
+        }).parse(arg);
+        return s.friends.supportCreate(body.subject, body.message, body.priority ?? 'normal');
+    });
+    handle('support:ticket', (arg) => {
+        const body = zod_1.z.object({ ticketId: zod_1.z.number().int().positive(), afterId: zod_1.z.number().int().nonnegative().optional() }).parse(arg);
+        return s.friends.supportTicket(body.ticketId, body.afterId ?? 0);
+    });
+    handle('support:reply', (arg) => {
+        const body = zod_1.z.object({ ticketId: zod_1.z.number().int().positive(), body: zod_1.z.string().min(1).max(4000) }).parse(arg);
+        return s.friends.supportReply(body.ticketId, body.body);
+    });
+    handle('support:close', (arg) => {
+        const body = zod_1.z.object({ ticketId: zod_1.z.number().int().positive() }).parse(arg);
+        return s.friends.supportClose(body.ticketId);
+    });
+    handle('support:assign', (arg) => {
+        const body = zod_1.z.object({ ticketId: zod_1.z.number().int().positive(), agentUserId: zod_1.z.number().int().positive() }).parse(arg);
+        return s.friends.supportAssign(body.ticketId, body.agentUserId);
     });
     handle('overlay:toggle', () => {
         if (extra?.toggleOverlay)

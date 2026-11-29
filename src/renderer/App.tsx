@@ -20,6 +20,7 @@ import { SettingsPage } from './pages/Settings';
 import { VersionsPage } from './pages/Versions';
 import { WardrobePage } from './pages/Wardrobe';
 import { FriendsPage } from './pages/Friends';
+import { SupportPage } from './pages/Support';
 import { AiChatPage } from './pages/AiChat';
 import { StudioPage } from './pages/Studio';
 import { PluginPageView, PluginsPage } from './pages/Plugins';
@@ -59,6 +60,7 @@ function PageView({ page }: { page: Page }) {
     case 'resourcepacks': return <ContentPage kind="resourcepacks" />;
     case 'wardrobe': return <WardrobePage />;
     case 'friends': return <FriendsPage />;
+    case 'support': return <SupportPage />;
     case 'ai': return <AiChatPage />;
     case 'studio': return <StudioPage />;
     case 'plugins': return <PluginsPage />;

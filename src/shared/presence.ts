@@ -1,3 +1,3 @@
 /** Pages the launcher reports to the main process for the Discord status. Kept in sync with `Page` in renderer/store.ts. */
-export const PRESENCE_PAGES = ['home', 'instances', 'servers', 'versions', 'mods', 'resourcepacks', 'wardrobe', 'friends', 'ai', 'studio', 'plugins', 'modrinth', 'console', 'mojang', 'improvements', 'settings'] as const;
+export const PRESENCE_PAGES = ['home', 'instances', 'servers', 'versions', 'mods', 'resourcepacks', 'wardrobe', 'friends', 'support', 'ai', 'studio', 'plugins', 'modrinth', 'console', 'mojang', 'improvements', 'settings'] as const;
 export type PresencePage = (typeof PRESENCE_PAGES)[number];

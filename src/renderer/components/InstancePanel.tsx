@@ -25,6 +25,7 @@ function Row({ icon, label, value }: { icon: string; label: string; value: strin
 function MainAction({ inst }: { inst: InstanceView }) {
   const { play, stop, install, cancelInstall } = useStore.getState();
   const ops = useStore((s) => s.ops);
+  const hideRepair = useStore((s) => s.settings?.dontShowRepairMenu);
   const { t } = useI18n();
   const op = activeOp(ops, inst.id);
 
@@ -74,9 +75,11 @@ function MainAction({ inst }: { inst: InstanceView }) {
         <p className="form-error" role="alert">
           <Icon name="alert" size={16} /> {inst.stateReason ?? t('state.broken')}
         </p>
-        <button className="btn btn--primary btn--lg" onClick={() => useStore.getState().openRepair(inst.id)}>
-          <Icon name="wrench" size={20} /> {t('instances.repair')}
-        </button>
+        {!hideRepair && (
+          <button className="btn btn--primary btn--lg" onClick={() => useStore.getState().openRepair(inst.id)}>
+            <Icon name="wrench" size={20} /> {t('instances.repair')}
+          </button>
+        )}
       </div>
     );
   }

@@ -5,9 +5,10 @@ import type {
 import type { ModAudit } from '../shared/ipc';
 import { arrangementAfterMove, arrangementAfterPin } from '../shared/instanceArrange';
 import { ApiError, call, errMsg, on } from './api';
+import { t } from './i18n';
 import { headFromSkin } from './skinHead';
 
-export type Page = 'home' | 'instances' | 'servers' | 'versions' | 'mods' | 'resourcepacks' | 'wardrobe' | 'friends' | 'ai' | 'studio' | 'plugins' | 'modrinth' | 'console' | 'improvements' | 'mojang' | 'settings';
+export type Page = 'home' | 'instances' | 'servers' | 'versions' | 'mods' | 'resourcepacks' | 'wardrobe' | 'friends' | 'support' | 'ai' | 'studio' | 'plugins' | 'modrinth' | 'console' | 'improvements' | 'mojang' | 'settings';
 export interface Toast { id: number; kind: 'ok' | 'error' | 'info'; text: string }
 export type RepairReason = 'crash' | 'missing_mod' | 'incompatibility';
 export interface RepairOffer {
@@ -295,12 +296,15 @@ export const useStore = create<State>((set, get) => ({
         ops: Object.fromEntries(Object.entries(st.ops).filter(([, o]) => !(o.kind === 'launch' && o.instanceId === e.instanceId))),
       }));
       void get().refreshInstances();
-      if (e.status === 'crashed') get().toast('error', `exit ${e.exitCode ?? '?'}`);
+      if (e.status === 'crashed') {
+        get().toast('error', e.reason === 'manual' ? t('game.manualCloseError') : `exit ${e.exitCode ?? '?'}`);
+      }
       if (e.status === 'crashed' || e.status === 'exited') {
         // Minecraft writes the useful part into crash-reports/latest.log, not into stdout.
         void (async () => {
           const disk = await call('game:crashLogs', { id: e.instanceId }).catch(() => [] as string[]);
           const offer = await withManifestAudit({ instanceId: e.instanceId, ...analyzeCrash([...(get().logs[e.instanceId] ?? []), ...disk]) });
+          if (get().settings?.dontShowRepairMenu) return;
           if (e.status === 'crashed' || offer.reason !== 'crash' || offer.details.length > 0) {
             set({ repairOffer: offer });
           }
@@ -384,7 +388,7 @@ export const useStore = create<State>((set, get) => ({
 
   async saveSettings(patch) {
     const next = await call('settings:set', patch);
-    set({ settings: next });
+    set({ settings: next, ...(next.dontShowRepairMenu ? { repairOffer: null } : {}) });
     return next;
   },
 
@@ -443,8 +447,11 @@ export const useStore = create<State>((set, get) => ({
     set({ repairOffer: null });
   },
   openRepair(instanceId) {
+    if (get().settings?.dontShowRepairMenu) return;
     const logs = get().logs[instanceId] ?? [];
-    void withManifestAudit({ instanceId, ...analyzeCrash(logs) }).then((offer) => set({ repairOffer: offer }));
+    void withManifestAudit({ instanceId, ...analyzeCrash(logs) }).then((offer) => {
+      if (!get().settings?.dontShowRepairMenu) set({ repairOffer: offer });
+    });
   },
 
   async play(id) {

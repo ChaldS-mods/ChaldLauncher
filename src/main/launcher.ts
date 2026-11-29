@@ -44,6 +44,8 @@ export class GameManager {
   private preparing = new Set<string>();
   private logs = new Map<string, string[]>();
   private aborts = new Map<string, AbortController>();
+  /** Instances stopped by the launcher's Stop button: their clean exit is expected, not an error. */
+  private stoppedByLauncher = new Set<string>();
 
   constructor(private d: GameDeps) {}
 
@@ -93,6 +95,7 @@ export class GameManager {
 
   stop(id: string): void {
     this.aborts.get(id)?.abort();
+    if (this.procs.has(id)) this.stoppedByLauncher.add(id);
     this.procs.get(id)?.kill();
   }
 
@@ -181,6 +184,7 @@ export class GameManager {
     });
 
     this.logs.set(id, []);
+    this.stoppedByLauncher.delete(id);
     if (auth.offlineFallback) {
       this.pushLog(id, `[launcher] Серверы лицензии недоступны. Игра запускается офлайн с ником ${auth.name} и UUID ${auth.uuid} (как у аккаунта). Серверы с проверкой лицензии, скины и чат с подписью в этом запуске не работают.`);
       this.d.onNotice?.({ instanceId: id, kind: 'offline-fallback', name: auth.name });
@@ -225,9 +229,22 @@ export class GameManager {
       clearInterval(playTimer);
       flushPlayTime();
       this.procs.delete(id);
-      const crashed = (code !== null && code !== 0) || sig !== null;
+      const expectedStop = this.stoppedByLauncher.delete(id);
+      // Closing the Minecraft window by hand returns code 0. The launcher did not ask for it,
+      // so report it as an error instead of a clean exit.
+      const manualClose = !expectedStop && code === 0 && sig === null;
+      // A stop requested by the launcher is never reported as a crash, even if the OS returns a non-zero kill code.
+      const crashed = expectedStop ? false : manualClose || (code !== null && code !== 0) || sig !== null;
       this.pushLog(id, `[launcher] процесс завершён, код: ${code ?? sig}`);
-      this.d.onStatus({ instanceId: id, status: crashed ? 'crashed' : 'exited', exitCode: code });
+      if (manualClose) {
+        this.pushLog(id, '[launcher] ОШИБКА: игра закрыта вручную (не кнопкой «Стоп»). Считаем завершение ошибочным.');
+      }
+      this.d.onStatus({
+        instanceId: id,
+        status: crashed ? 'crashed' : 'exited',
+        exitCode: code,
+        ...(manualClose ? { reason: 'manual' as const } : {}),
+      });
     });
 
     await new Promise<void>((resolve, reject) => {

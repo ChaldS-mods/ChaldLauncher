@@ -35,6 +35,12 @@ describe('SettingsStore', () => {
     await s.set({ downloadThreads: 4, downloadCache: false });
     expect(await new SettingsStore(file).get()).toMatchObject({ downloadThreads: 4, downloadCache: false });
   });
+  it('persists the "do not show repair menu" toggle', async () => {
+    const s = new SettingsStore(file);
+    expect((await s.get()).dontShowRepairMenu).toBe(false);
+    await s.set({ dontShowRepairMenu: true });
+    expect((await new SettingsStore(file).get()).dontShowRepairMenu).toBe(true);
+  });
   it('rejects unknown keys and relative paths', async () => {
     const s = new SettingsStore(file);
     await expect(s.set({ evil: 1 })).rejects.toThrow();

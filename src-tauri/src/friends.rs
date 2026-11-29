@@ -423,9 +423,9 @@ impl FriendsService {
         self.request("GET", "/ai/status", None, true).await
     }
 
-    /// Обрабатывает канал `friends:*`. `None` — канал не принадлежит друзьям.
+    /// Обрабатывает каналы `friends:*` и `support:*`. `None` — чужой канал.
     pub async fn handle(&self, channel: &str, arg: &Value, account: &Account) -> Option<AppResult<Value>> {
-        if !channel.starts_with("friends:") {
+        if !channel.starts_with("friends:") && !channel.starts_with("support:") {
             return None;
         }
         Some(self.route(channel, arg, account).await)
@@ -590,6 +590,36 @@ impl FriendsService {
             "friends:groupSend" => {
                 let body = json!({ "body": text("body").unwrap_or(""), "kind": text("kind").unwrap_or("text"), "meta": arg.get("meta").cloned() });
                 self.request("POST", &format!("/groups/{}/messages", int("groupId")?), Some(body), true).await
+            }
+            // Technical support — the same server, the same bearer token.
+            "support:config" => self.request("GET", "/support/config", None, true).await,
+            "support:tickets" => self.request("GET", "/support/tickets", None, true).await,
+            "support:create" => {
+                let subject = text("subject").unwrap_or("").trim();
+                let message = text("message").unwrap_or("").trim();
+                if subject.chars().count() < 3 || message.is_empty() {
+                    return Err(AppError::new("INVALID_ARGS", "Заполни тему и сообщение"));
+                }
+                let priority = text("priority").unwrap_or("normal");
+                let priority = if ["low", "normal", "high", "urgent"].contains(&priority) { priority } else { "normal" };
+                let body = json!({ "subject": subject, "message": message, "priority": priority });
+                self.request("POST", "/support/tickets", Some(body), true).await
+            }
+            "support:ticket" => {
+                let id = int("ticketId")?;
+                self.request("GET", &format!("/support/tickets/{id}?afterId={after}"), None, true).await
+            }
+            "support:reply" => {
+                let body = json!({ "body": text("body").unwrap_or("").trim() });
+                if body["body"].as_str().unwrap_or("").is_empty() {
+                    return Err(AppError::new("INVALID_ARGS", "Введи сообщение"));
+                }
+                self.request("POST", &format!("/support/tickets/{}/messages", int("ticketId")?), Some(body), true).await
+            }
+            "support:close" => self.request("POST", &format!("/support/tickets/{}/close", int("ticketId")?), None, true).await,
+            "support:assign" => {
+                let body = json!({ "agentUserId": int("agentUserId")? });
+                self.request("POST", &format!("/support/tickets/{}/assign", int("ticketId")?), Some(body), true).await
             }
             other => Err(AppError::not_implemented(other)),
         }
