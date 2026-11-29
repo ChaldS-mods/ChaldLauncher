@@ -1,44 +1,36 @@
 import { useMemo, useState } from 'react';
 import type { McVersionEntry } from '../../shared/types';
+import { filterVersions, type McVersionFilter } from '../../shared/versionList';
 import { Icon } from '../components/Icon';
 import { Empty, Skeleton } from '../components/ui';
 import { useMcVersions } from '../hooks';
 import { useI18n, localeTag } from '../i18n';
 import { useStore } from '../store';
 
-type Filter = 'release' | 'snapshot' | 'old' | 'all';
 const PAGE = 60;
 
 export function VersionsPage() {
   const { versions, loading, error, reload } = useMcVersions();
   const openWizard = useStore((s) => s.openWizard);
   const { t, language } = useI18n();
-  const [filter, setFilter] = useState<Filter>('release');
+  const [filter, setFilter] = useState<McVersionFilter>('release');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
 
-  const filters: { id: Filter; label: string }[] = [
+  const filters: { id: McVersionFilter; label: string }[] = [
     { id: 'release', label: t('versions.release') },
     { id: 'snapshot', label: t('versions.snapshot') },
-    { id: 'old', label: 'Old' },
+    { id: 'old', label: t('versions.old') },
     { id: 'all', label: t('home.allInstances') },
   ];
   const typeLabel: Record<McVersionEntry['type'], string> = {
     release: t('versions.release'),
     snapshot: t('versions.snapshot'),
-    old_beta: 'Beta',
-    old_alpha: 'Alpha',
+    old_beta: t('versions.oldBeta'),
+    old_alpha: t('versions.oldAlpha'),
   };
 
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return versions.filter((v) => {
-      if (filter === 'release' && v.type !== 'release') return false;
-      if (filter === 'snapshot' && v.type !== 'snapshot') return false;
-      if (filter === 'old' && v.type !== 'old_beta' && v.type !== 'old_alpha') return false;
-      return !q || v.id.toLowerCase().includes(q);
-    });
-  }, [versions, filter, query]);
+  const list = useMemo(() => filterVersions(versions, { filter, query }), [versions, filter, query]);
 
   return (
     <div className="page">

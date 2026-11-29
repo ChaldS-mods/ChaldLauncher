@@ -4,6 +4,10 @@ import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import { extractPayload, readHeader, type PayloadMeta } from './payload';
 import { buildUninstallScript } from './uninstall';
+import {
+  buildLinuxUninstallScript, desktopEntry, findLinuxInstall, LINUX_EXE, LINUX_ICON, LINUX_MARKER,
+  LINUX_UNINSTALL, readLinuxHeader,
+} from './linux-payload';
 
 export const MARKER = '.chald-install.json';
 export const UNINSTALL_SCRIPT = 'uninstall.ps1';
@@ -24,8 +28,12 @@ export interface InstallEnv {
   payloadFile: string;
   platform: NodeJS.Platform;
   desktopDir: string;
-  /** …\Start Menu\Programs */
+  /** …\Start Menu\Programs (Windows) or ~/.local/share/applications (Linux) */
   startMenuProgramsDir: string;
+  /** Linux only: ~/.local/bin, where the `chaldlauncher` command is created */
+  binDir?: string;
+  /** Linux only: icon shipped next to the AppImage inside the install dir */
+  iconFile?: string;
   createShortcut(lnk: string, target: string, cwd: string, description: string): boolean;
   /** Закрыть запущенный лаунчер (на Windows по умолчанию taskkill). */
   stopRunning?: (exe: string) => Promise<void>;
@@ -79,6 +87,8 @@ export function resolveInstallDir(chosen: string, productName: string): string {
   if (!st) return p;
   if (!st.isDirectory()) throw new Error('Выбранный путь — это файл, а не папка');
   if (readMarker(p)) return p;
+  // Папка от старого install.sh: AppImage есть, а маркера ещё нет.
+  if (fs.existsSync(path.join(p, LINUX_EXE))) return p;
   if (fs.readdirSync(p).length === 0) return p;
   return path.join(p, productName);
 }
@@ -139,6 +149,7 @@ export async function registerWindows(meta: PayloadMeta, dir: string, sizeKb: nu
 
 /** Найти уже установленную копию (запись в реестре + наш маркер). */
 export async function findExistingInstall(meta: PayloadMeta, platform: NodeJS.Platform = process.platform): Promise<{ dir: string; version: string } | null> {
+  if (platform === 'linux') return findLinuxInstall(meta);
   if (platform !== 'win32') return null;
   const r = await run('reg', ['query', registryKey(meta), '/v', 'InstallLocation']);
   if (r.code !== 0) return null;
@@ -174,11 +185,11 @@ async function exists(p: string): Promise<boolean> {
 }
 
 /** Заменить папку установки подготовленной папкой. При ошибке старая версия возвращается на место. */
-async function swapIn(staging: string, finalDir: string): Promise<void> {
+export async function swapIn(staging: string, finalDir: string): Promise<void> {
   const old = `${finalDir}.chald-old`;
   await fs.promises.rm(old, { recursive: true, force: true });
   if (await exists(finalDir)) {
-    if (readMarker(finalDir)) await fs.promises.rename(finalDir, old);
+    if (readMarker(finalDir) || await exists(path.join(finalDir, LINUX_EXE))) await fs.promises.rename(finalDir, old);
     else await fs.promises.rmdir(finalDir); // пустая папка, см. resolveInstallDir
   }
   try {
@@ -196,6 +207,10 @@ export async function install(
   onProgress: (p: InstallProgress) => void = () => undefined,
   signal?: AbortSignal,
 ): Promise<InstallResult> {
+  if (env.platform === 'linux') {
+    return installLinux(opts, env, onProgress, signal);
+  }
+
   const header = await readHeader(env.payloadFile);
   const meta = header.meta;
   const finalDir = resolveInstallDir(opts.dir, meta.productName);
@@ -257,6 +272,121 @@ export async function install(
     } catch (e) {
       warnings.push(`Запись в «Приложения и возможности»: ${humanizeError(e)}`);
     }
+  }
+
+  onProgress({ phase: 'finish', percent: 100 });
+  return { dir: finalDir, exePath, version: meta.version, warnings };
+}
+
+/** Streams the embedded AppImage into the install dir so the wizard can show real progress. */
+async function copyWithProgress(
+  src: string,
+  dest: string,
+  onChunk: (done: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const input = await fs.promises.open(src, 'r');
+  const output = await fs.promises.open(dest, 'w');
+  try {
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    let done = 0;
+    for (;;) {
+      signal?.throwIfAborted();
+      const { bytesRead } = await input.read(buffer, 0, buffer.length, null);
+      if (bytesRead === 0) break;
+      await output.write(buffer, 0, bytesRead, null);
+      done += bytesRead;
+      onChunk(done);
+    }
+  } finally {
+    await input.close();
+    await output.close();
+  }
+}
+
+/** Linux install: one self-contained AppImage, .desktop entries and an optional `chaldlauncher` command. */
+async function installLinux(
+  opts: InstallOptions,
+  env: InstallEnv,
+  onProgress: (p: InstallProgress) => void,
+  signal?: AbortSignal,
+): Promise<InstallResult> {
+  const header = await readLinuxHeader(env.payloadFile);
+  const meta = header.meta;
+  const finalDir = resolveInstallDir(opts.dir, meta.productName);
+  const staging = `${finalDir}.chald-new`;
+  const warnings: string[] = [];
+
+  onProgress({ phase: 'prepare', percent: 1 });
+  const free = await freeSpace(finalDir);
+  const need = Math.ceil(header.totalSize * 1.05) + 50 * 1024 * 1024;
+  if (free !== null && free < need) throw Object.assign(new Error('Недостаточно места на диске.'), { code: 'ENOSPC' });
+
+  try {
+    signal?.throwIfAborted();
+    await fs.promises.mkdir(path.dirname(finalDir), { recursive: true });
+    await fs.promises.rm(staging, { recursive: true, force: true });
+    await fs.promises.mkdir(staging, { recursive: true });
+
+    const stagedExe = path.join(staging, LINUX_EXE);
+    onProgress({ phase: 'extract', percent: 3, file: LINUX_EXE });
+    await copyWithProgress(env.payloadFile, stagedExe, (done) => {
+      const percent = 3 + Math.floor(90 * Math.min(1, done / Math.max(1, header.totalSize)));
+      onProgress({ phase: 'extract', percent, file: LINUX_EXE });
+    }, signal);
+    await fs.promises.chmod(stagedExe, 0o755);
+
+    if (env.iconFile) {
+      await fs.promises.copyFile(env.iconFile, path.join(staging, LINUX_ICON)).catch(() => undefined);
+    }
+    await fs.promises.writeFile(
+      path.join(staging, LINUX_MARKER),
+      JSON.stringify({ product: meta.productName, version: meta.version, installedAt: new Date().toISOString() }, null, 2),
+    );
+    await fs.promises.writeFile(
+      path.join(staging, LINUX_UNINSTALL),
+      buildLinuxUninstallScript(meta.productName, finalDir),
+      { encoding: 'utf8', mode: 0o755 },
+    );
+
+    signal?.throwIfAborted();
+    await swapIn(staging, finalDir);
+  } catch (e) {
+    await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    throw e;
+  }
+
+  const exePath = path.join(finalDir, LINUX_EXE);
+  onProgress({ phase: 'finish', percent: 96 });
+
+  try {
+    if (opts.desktopShortcut || opts.startMenuShortcut) {
+      const entry = desktopEntry(meta, exePath, finalDir);
+      await fs.promises.mkdir(env.startMenuProgramsDir, { recursive: true });
+      await fs.promises.writeFile(path.join(env.startMenuProgramsDir, `${meta.productName}.desktop`), entry, 'utf8');
+
+      if (opts.desktopShortcut) {
+        const dirs = [...new Set([env.desktopDir, path.join(os.homedir(), 'Desktop'), path.join(os.homedir(), 'Рабочий стол')].filter(Boolean))];
+        for (const dir of dirs) {
+          try {
+            await fs.promises.mkdir(dir, { recursive: true });
+            const file = path.join(dir, `${meta.productName}.desktop`);
+            await fs.promises.writeFile(file, entry, 'utf8');
+            await fs.promises.chmod(file, 0o755);
+          } catch {
+            warnings.push('Не удалось создать ярлык на рабочем столе.');
+          }
+        }
+      }
+      if (opts.startMenuShortcut && env.binDir) {
+        await fs.promises.mkdir(env.binDir, { recursive: true });
+        const wrapper = path.join(env.binDir, 'chaldlauncher');
+        await fs.promises.rm(wrapper, { force: true });
+        await fs.promises.writeFile(wrapper, `#!/usr/bin/env bash\nexec ${JSON.stringify(exePath)} "$@"\n`, { encoding: 'utf8', mode: 0o755 });
+      }
+    }
+  } catch (e) {
+    warnings.push(`Ярлыки: ${humanizeError(e)}`);
   }
 
   onProgress({ phase: 'finish', percent: 100 });

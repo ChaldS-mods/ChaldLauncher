@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { InstanceKind, LoaderType, LoaderVersionEntry } from '../../shared/types';
 import { LOADERS } from '../../shared/types';
+import { filterVersions } from '../../shared/versionList';
 import { createInstanceSchema } from '../../shared/schemas';
 import { call, errMsg } from '../api';
 import { useMcVersions } from '../hooks';
@@ -10,7 +11,7 @@ import { LOADER_LABEL, kindLabel } from '../util';
 import { CoverColors } from './EditInstance';
 import { Icon } from './Icon';
 import { EMPTY_DRAFT, SettingsFields, parseDraft } from './SettingsFields';
-import { Field, Modal } from './ui';
+import { Field, Modal, Select } from './ui';
 
 export function CreateWizard() {
   const preset = useStore((s) => s.wizard.mcVersion);
@@ -46,12 +47,13 @@ export function CreateWizard() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Every released version is selectable, including the old alpha/beta ones down to the first Minecraft builds.
   const shown = useMemo(
-    () => versions.filter((v) => v.type === 'release' || snapshots || v.id === mcVersion),
+    () => filterVersions(versions, { showSnapshots: snapshots, showOld: true, pinned: mcVersion ? [mcVersion] : [] }),
     [versions, snapshots, mcVersion],
   );
   useEffect(() => {
-    if (preset && versions.find((v) => v.id === preset && v.type !== 'release')) setSnapshots(true);
+    if (preset && versions.find((v) => v.id === preset && v.type === 'snapshot')) setSnapshots(true);
   }, [preset, versions]);
   useEffect(() => {
     if (!mcVersion && versions.length) setMcVersion(versions.find((v) => v.type === 'release')?.id ?? versions[0]!.id);
@@ -182,7 +184,7 @@ export function CreateWizard() {
               <input className="input" autoFocus maxLength={48} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('wizard.namePlaceholder')} />
             </Field>
             <Field label={t('wizard.type')}>
-              <select
+              <Select
                 className="input"
                 value={kind}
                 onChange={(e) => {
@@ -195,7 +197,7 @@ export function CreateWizard() {
                     {kindLabel(k, t)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <div className="form-grid__wide">
               <Field label={t('instances.description')} hint={t('instances.optional')}>
@@ -203,14 +205,14 @@ export function CreateWizard() {
               </Field>
             </div>
             <Field label={t('instances.mcVersion')} error={versionsError} hint={loading ? t('common.loading') : undefined}>
-              <select className="input" value={mcVersion} onChange={(e) => setMcVersion(e.target.value)} disabled={loading && !versions.length}>
+              <Select className="input" value={mcVersion} onChange={(e) => setMcVersion(e.target.value)} disabled={loading && !versions.length}>
                 {shown.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.id}
-                    {v.type !== 'release' ? ` (${v.type === 'snapshot' ? t('versions.snapshot') : 'old'})` : ''}
+                    {v.type !== 'release' ? ` (${v.type === 'snapshot' ? t('versions.snapshot') : v.type === 'old_beta' ? t('versions.oldBeta') : t('versions.oldAlpha')})` : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <div className="field">
               <span className="field__label">{t('versions.snapshots')}</span>
@@ -251,7 +253,7 @@ export function CreateWizard() {
           </div>
           {loader !== 'vanilla' && (
             <Field label={LOADER_LABEL[loader]} error={loaders.error} hint={loaders.loading ? t('common.loading') : undefined}>
-              <select
+              <Select
                 className="input"
                 value={loaderVersion}
                 onChange={(e) => setLoaderVersion(e.target.value)}
@@ -264,7 +266,7 @@ export function CreateWizard() {
                     {l.stable ? '' : ' β'}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           )}
         </div>

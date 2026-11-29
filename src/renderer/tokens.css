@@ -20,14 +20,30 @@
   --accent-ink: #012033;
   --teal: #289d85;
   --cyan: #00d5ff;
+  --accent-rgb: 0, 172, 255;
+  --teal-rgb: 40, 157, 133;
+  --cyan-rgb: 0, 213, 255;
+  --bg-rgb: 2, 13, 24;
+  --surface-rgb: 4, 24, 39;
   --text: #e6f4ff;
   --text-dim: #8fb0c8;
   --text-faint: #5d7f98;
+  --pop: var(--surface-2);
+  --bg-dim: 0.35;
+  --bg-blur: 0px;
+  --bg-size: cover;
+  --bg-position: center;
+  --bg-repeat: no-repeat;
+  --bg-saturate: 100%;
+  --bg-bright: 100%;
+  --bg-hue: 0deg;
+  --panel-blur: 0px;
   --danger: #ff5c6c;
   --warn: #ffb347;
   --ok: #3ddc97;
 
   /* borders and glow */
+  --border-w: 1px;
   --border: rgba(0, 172, 255, 0.28);
   --border-soft: rgba(0, 172, 255, 0.14);
   --border-strong: rgba(0, 172, 255, 0.6);
@@ -36,14 +52,15 @@
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--cyan);
 
-  /* spacing */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 20px;
-  --s-6: 24px;
-  --s-8: 32px;
+  /* spacing — scaled by --density from Настройки → Оформление */
+  --density: 1;
+  --s-1: calc(4px * var(--density));
+  --s-2: calc(8px * var(--density));
+  --s-3: calc(12px * var(--density));
+  --s-4: calc(16px * var(--density));
+  --s-5: calc(20px * var(--density));
+  --s-6: calc(24px * var(--density));
+  --s-8: calc(32px * var(--density));
 
   /* radii */
   --r-sm: 6px;
@@ -51,12 +68,13 @@
   --r-lg: 14px;
 
   /* layout */
-  --titlebar-h: 64px;
+  --titlebar-h: calc(64px * var(--density));
   --sidebar-w: 232px;
   --statusbar-h: 44px;
   --panel-w: 380px;
 
   /* type */
+  --font-scale: 1;
   /* One pixel font for all interface text; Rubik is only a fallback for symbols the pixel font lacks. */
   --font-head: 'ChaldPixel', 'Rubik', system-ui, sans-serif;
   --font-body: 'ChaldPixel', 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;

@@ -1,0 +1,117 @@
+# Обновляет docs/supporters.json из CloudTips и публикует его на GitHub Pages.
+#
+# Нужны repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDTIPS_ACCESS_TOKEN   — access_token из Local Storage lk.cloudtips.ru
+#   CLOUDTIPS_REFRESH_TOKEN  — refresh_token оттуда же (одноразовый!)
+#   CLOUDTIPS_EXPIRES_AT     — expires_at оттуда же (unix timestamp в секундах)
+#   GH_PAT                   — токен с правом писать Actions secrets (classic: repo,
+#                              fine-grained: Actions → Secrets: write). Нужен только
+#                              чтобы сохранить новые токены после refresh: писать
+#                              секреты через GITHUB_TOKEN нельзя.
+#
+# Токены НЕ попадают в репозиторий: workflow создаёт временный конфиг вне рабочей
+# копии и коммитит только docs/supporters.json и docs/supporters.html.
+
+name: Update supporters
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-supporters
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDTIPS_CONFIG: ${{ runner.temp }}/cloudtips.local.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check secrets
+        env:
+          ACCESS: ${{ secrets.CLOUDTIPS_ACCESS_TOKEN }}
+          REFRESH: ${{ secrets.CLOUDTIPS_REFRESH_TOKEN }}
+          EXPIRES: ${{ secrets.CLOUDTIPS_EXPIRES_AT }}
+          PAT: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ACCESS REFRESH EXPIRES PAT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Не задан секрет для $name. См. комментарий в начале workflow."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ]
+
+      - name: Write temporary CloudTips config
+        env:
+          ACCESS: ${{ secrets.CLOUDTIPS_ACCESS_TOKEN }}
+          REFRESH: ${{ secrets.CLOUDTIPS_REFRESH_TOKEN }}
+          EXPIRES: ${{ secrets.CLOUDTIPS_EXPIRES_AT }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const cfg = {
+              accessToken: process.env.ACCESS,
+              refreshToken: process.env.REFRESH,
+              expiresAt: Number(process.env.EXPIRES) || 0,
+            };
+            fs.writeFileSync(process.env.CLOUDTIPS_CONFIG, JSON.stringify(cfg), { mode: 0o600 });
+          '
+
+      - name: Fetch donations
+        env:
+          CLOUDTIPS_SINCE: ${{ vars.CLOUDTIPS_SINCE }}
+          CLOUDTIPS_INCLUDE_ANONYMOUS: ${{ vars.CLOUDTIPS_INCLUDE_ANONYMOUS }}
+        run: npm run update:supporters
+
+      - name: Commit supporters data
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/supporters.json docs/supporters.html
+          if git diff --cached --quiet; then
+            echo "Список поддержавших не изменился."
+          else
+            git commit -m "site: update supporters"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Save refreshed tokens back to secrets
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          OLD_ACCESS: ${{ secrets.CLOUDTIPS_ACCESS_TOKEN }}
+          OLD_REFRESH: ${{ secrets.CLOUDTIPS_REFRESH_TOKEN }}
+          OLD_EXPIRES: ${{ secrets.CLOUDTIPS_EXPIRES_AT }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          NEW_ACCESS=$(node -p "require(process.env.CLOUDTIPS_CONFIG).accessToken")
+          NEW_REFRESH=$(node -p "require(process.env.CLOUDTIPS_CONFIG).refreshToken")
+          NEW_EXPIRES=$(node -p "String(require(process.env.CLOUDTIPS_CONFIG).expiresAt)")
+          if [ "$NEW_ACCESS" != "$OLD_ACCESS" ] || [ "$NEW_REFRESH" != "$OLD_REFRESH" ] || [ "$NEW_EXPIRES" != "$OLD_EXPIRES" ]; then
+            gh secret set CLOUDTIPS_ACCESS_TOKEN --repo "$REPO" --body "$NEW_ACCESS"
+            gh secret set CLOUDTIPS_REFRESH_TOKEN --repo "$REPO" --body "$NEW_REFRESH"
+            gh secret set CLOUDTIPS_EXPIRES_AT --repo "$REPO" --body "$NEW_EXPIRES"
+            echo "Новые токены CloudTips сохранены в секретах репозитория."
+          else
+            echo "Токены CloudTips не менялись."
+          fi

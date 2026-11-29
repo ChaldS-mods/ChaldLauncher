@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NetEntry } from '../../shared/types';
 import { call, errMsg } from '../api';
 import { Icon } from '../components/Icon';
-import { Empty } from '../components/ui';
+import { Empty, Select } from '../components/ui';
 import { useI18n, localeTag } from '../i18n';
 import { useStore } from '../store';
 
@@ -72,14 +72,14 @@ function GameLogs() {
   return (
     <div className="stack">
       <div className="row">
-        <select className="input input--auto" aria-label={t('instances.title')} value={id ?? ''} onChange={(e) => select(e.target.value)}>
+        <Select className="input input--auto" aria-label={t('instances.title')} value={id ?? ''} onChange={(e) => select(e.target.value)}>
           {instances.map((i) => (
             <option key={i.id} value={i.id}>
               {i.name}
               {i.running ? ` (${t('status.running')})` : ''}
             </option>
           ))}
-        </select>
+        </Select>
         <label className="row">
           <input type="checkbox" checked={stick} onChange={(e) => setStick(e.target.checked)} /> {t('console.follow')}
         </label>

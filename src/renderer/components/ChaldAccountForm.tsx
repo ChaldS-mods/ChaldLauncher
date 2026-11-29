@@ -11,8 +11,8 @@ type Session = { chaldId?: string } | null;
 
 /**
  * Chald account for the offline mode: register or sign in with a login + password.
- * With no nickname yet, the login becomes the nickname (3–16 chars); an existing nickname is never changed,
- * because the offline UUID (worlds, skin) is derived from it.
+ * The nickname only fills in the login as a default; the login itself is editable, and an existing
+ * nickname is never changed because the offline UUID (worlds, skin) is derived from it.
  */
 export function ChaldAccountForm() {
   const { t } = useI18n();
@@ -46,8 +46,7 @@ export function ChaldAccountForm() {
 
   const submit = async () => {
     const { setOffline, saveSettings, toast } = useStore.getState();
-    // with a nickname set, the login IS the nickname; without one, the typed login becomes the nickname
-    const l = tab === 'register' && nickOk ? (settings?.offlineName ?? '') : login.trim().replace(/^@/, '');
+    const l = login.trim().replace(/^@/, '');
     setError(null);
     if (!/^[A-Za-z0-9_]{3,20}$/.test(l)) return setError(t('chald.loginHint'));
     if (password.length < 6) return setError(t('chald.passHint'));
@@ -62,7 +61,7 @@ export function ChaldAccountForm() {
           await setOffline(p.data);
           nickChanged = true;
         }
-        const r = await call('friends:register', { password });
+        const r = await call('friends:register', { login: l, chaldId: l, password });
         toast('ok', r.created ? t('chald.created', { id: r.user.chaldId }) : t('chald.linked', { id: r.user.chaldId }));
       } else {
         const r = await call('friends:login', { login: l, password });
@@ -115,15 +114,9 @@ export function ChaldAccountForm() {
           </button>
         ))}
       </div>
-      {tab === 'register' && nickOk ? (
-        <Field label={t('chald.nickIsId')} hint={t('chald.loginIsId')}>
-          <input className="input mono" value={settings?.offlineName ?? ''} readOnly aria-readonly="true" />
-        </Field>
-      ) : (
-        <Field label={t('chald.loginLabel')} hint={tab === 'register' ? `${t('chald.loginIsId')} ${t('chald.loginAsNick')}` : t('chald.loginIsId')}>
-          <input className="input mono" value={login} maxLength={20} autoComplete="username" spellCheck={false} placeholder="my_login" onChange={(e) => setLogin(e.target.value)} />
-        </Field>
-      )}
+      <Field label={t('chald.loginLabel')} hint={tab === 'register' ? `${t('chald.loginIsId')}${nickOk ? '' : ` ${t('chald.loginAsNick')}`}` : t('chald.loginIsId')}>
+        <input className="input mono" value={login} maxLength={20} autoComplete="username" spellCheck={false} placeholder="my_login" onChange={(e) => setLogin(e.target.value)} />
+      </Field>
       <Field label={t('chald.password')} hint={t('chald.passHint')}>
         <input
           className="input"
@@ -137,7 +130,7 @@ export function ChaldAccountForm() {
       </Field>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div>
-        <button type="button" className="btn btn--primary" disabled={busy || (!(tab === 'register' && nickOk) && !login.trim()) || password.length < 6} onClick={() => void submit()}>
+        <button type="button" className="btn btn--primary" disabled={busy || !login.trim() || password.length < 6} onClick={() => void submit()}>
           {busy ? '…' : tab === 'register' ? t('chald.submitRegister') : t('chald.submitLogin')}
         </button>
       </div>

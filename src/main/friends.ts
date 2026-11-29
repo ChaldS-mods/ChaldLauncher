@@ -154,9 +154,9 @@ export class FriendsService {
   }
 
   
-  /** The login is the Chald ID: both fields carry the same name. */
-  async registerAccount(login: string, password: string, mcUuid: string, mcName: string): Promise<ChaldSessionResult> {
-    const body: Record<string, unknown> = { login, password, mcUuid, mcName, chaldId: login };
+  /** Register with a custom login; the Chald ID defaults to the same value. */
+  async registerAccount(login: string, password: string, mcUuid: string, mcName: string, chaldId = login): Promise<ChaldSessionResult> {
+    const body: Record<string, unknown> = { login, password, mcUuid, mcName, chaldId };
     const data = await this.request<ChaldSessionResult>('POST', '/chaldfriends/v1/auth/register', body, false);
     this.adoptSession(data);
     return data;

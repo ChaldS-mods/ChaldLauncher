@@ -2,10 +2,10 @@
 (() => {
   const api = window.setup;
   const $ = (id) => document.getElementById(id);
-  const PAGES = ['Loading', 'Welcome', 'Progress', 'Done', 'Error'];
-  const TITLES = { Loading: 'Установка', Welcome: 'Установка', Progress: 'Идёт установка…', Done: 'Установка завершена', Error: 'Ошибка' };
+  const PAGES = ['Loading', 'Welcome', 'Agreement', 'Progress', 'Done', 'Error'];
+  const TITLES = { Loading: 'Установка', Welcome: 'Установка', Agreement: 'Пользовательское соглашение', Progress: 'Идёт установка…', Done: 'Установка завершена', Error: 'Ошибка' };
 
-  const state = { info: null, dir: '', dirOk: false, updating: false };
+  const state = { info: null, dir: '', dirOk: false, updating: false, agreed: false };
 
   function show(name) {
     for (const p of PAGES) $('page' + p).hidden = p !== name;
@@ -28,9 +28,15 @@
     el.className = 'hint' + (kind ? ' hint--' + kind : '');
   }
 
+  function updateInstallButtons() {
+    $('btnNext').hidden = state.agreed;
+    $('btnInstall').hidden = !state.agreed;
+    $('btnInstall').disabled = !state.dirOk;
+  }
+
   async function checkDir() {
     state.dirOk = false;
-    $('btnInstall').disabled = true;
+    updateInstallButtons();
     const r = await api.checkDir(state.dir);
     if (r.error) {
       setHint(r.error, 'bad');
@@ -45,7 +51,7 @@
     else if (nested) setHint('Папка не пуста, поэтому установка пойдёт во вложенную папку. ' + space, 'note');
     else setHint(space, '');
     state.dirOk = r.enough;
-    $('btnInstall').disabled = !r.enough;
+    updateInstallButtons();
   }
 
   async function init() {
@@ -63,6 +69,7 @@
     $('version').textContent = 'Версия ' + info.version;
     $('optDesktop').checked = info.cli.desktop;
     $('optMenu').checked = info.cli.startMenu;
+    if (info.platform === 'linux') $('optMenuLabel').textContent = 'Команда chaldlauncher в терминале';
     if (state.updating) {
       $('welcomeTitle').textContent = 'Обновление';
       $('welcomeLead').textContent = 'Найдена версия ' + info.existing.version + '. Она будет заменена версией ' + info.version + '. Ваши инстансы и настройки останутся на месте, запущенный лаунчер закроется.';
@@ -142,6 +149,13 @@
     }
   });
   $('btnInstall').addEventListener('click', () => void startInstall());
+  $('btnNext').addEventListener('click', () => show('Agreement'));
+  $('btnAgree').addEventListener('click', () => {
+    state.agreed = true;
+    show('Welcome');
+    updateInstallButtons();
+  });
+  $('btnAgreementBack').addEventListener('click', () => show('Welcome'));
   $('btnAbort').addEventListener('click', () => {
     $('btnAbort').disabled = true;
     $('btnAbort').textContent = 'Отменяю…';

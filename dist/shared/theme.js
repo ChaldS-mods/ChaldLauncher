@@ -9,6 +9,8 @@ exports.contrast = contrast;
 exports.effectiveBg = effectiveBg;
 exports.isDefaultTheme = isDefaultTheme;
 exports.deriveTheme = deriveTheme;
+exports.glassLevel = glassLevel;
+exports.glassVars = glassVars;
 exports.DEFAULT_THEME = { bg: '#020d18', accent: '#00acff', secondary: '#289d85', highlight: '#00d5ff' };
 exports.THEME_PRESETS = [
     { id: 'chald', label: 'Chald', colors: exports.DEFAULT_THEME },
@@ -66,12 +68,15 @@ function isDefaultTheme(t) {
     return exports.THEME_KEYS.every((k) => t[k].toLowerCase() === exports.DEFAULT_THEME[k]);
 }
 const rgbText = (c) => c.map((v) => Math.round(v)).join(', ');
-/** CSS custom properties for the given colors. */
-function deriveTheme(colors) {
+/** CSS custom properties for the given colors. Lower `accentStrength` mutes the accents toward the background, then raises them just enough to stay legible. */
+function deriveTheme(colors, accentStrength = 100) {
     const bg = effectiveBg(colors.bg);
-    const accent = readable(colors.accent, bg);
-    const teal = readable(colors.secondary, bg);
-    const cyan = readable(colors.highlight, bg);
+    const strength = Math.max(30, Math.min(100, accentStrength));
+    const fade = ((100 - strength) / 100) * 0.7;
+    const muted = (hex) => toHex(mix(parseHex(hex), bg, fade));
+    const accent = readable(muted(colors.accent), bg);
+    const teal = readable(muted(colors.secondary), bg);
+    const cyan = readable(muted(colors.highlight), bg);
     const surface = mix(bg, accent, 0.07);
     const text = mix(WHITE, accent, 0.1);
     const darkInk = mix(accent, BLACK, 0.87);
@@ -101,6 +106,24 @@ function deriveTheme(colors) {
         '--border-strong': `rgba(${a}, 0.6)`,
         '--glow': `0 0 14px rgba(${a}, 0.22)`,
         '--glow-strong': `0 0 20px rgba(${a}, 0.42)`,
+    };
+}
+/** Interface opacity (0.1..1) over the custom background picture; 1 when there is no picture. */
+function glassLevel(image, opacityPercent) {
+    if (!image)
+        return 1;
+    return Math.max(10, Math.min(100, opacityPercent)) / 100;
+}
+/** Turns solid surfaces into translucent ones so a background picture shows through everything. */
+function glassVars(vars, g) {
+    const rgba = (hex, a) => `rgba(${parseHex(hex).join(', ')}, ${Math.min(1, a).toFixed(3)})`;
+    return {
+        '--surface': rgba(vars['--surface'], g),
+        '--surface-2': rgba(vars['--surface-2'], g + 0.06),
+        '--surface-3': rgba(vars['--surface-3'], g + 0.12),
+        '--bg-deep': rgba(vars['--bg-deep'], g),
+        '--pop': rgba(vars['--surface-2'], Math.max(g, 0.94)),
+        '--glass': g.toFixed(3),
     };
 }
 //# sourceMappingURL=theme.js.map

@@ -1,3 +1,4 @@
+import './tauri-shim';
 import './chald-android-shim';
 import '@fontsource/rubik/cyrillic-400.css';
 import '@fontsource/rubik/cyrillic-500.css';
@@ -14,9 +15,12 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { configureSound, installClickSounds } from './sound';
 import { useStore } from './store';
-import { applyCachedTheme, applyLook, applyTheme, cacheTheme, lookFromSettings, themeFromSettings } from './theme';
+import { applyCachedTheme, applyLook, applyTheme, cacheTheme, glassFromSettings, lookFromSettings, themeFromSettings } from './theme';
+import { applyBackground, bgFromSettings, cacheBackground, pruneBackgrounds, readBgCache } from './background';
 
 applyCachedTheme();
+const cachedBg = readBgCache();
+if (cachedBg) void applyBackground(cachedBg);
 installClickSounds();
 const applySound = () => {
   const s = useStore.getState().settings;
@@ -27,11 +31,27 @@ const applySavedTheme = () => {
   const s = useStore.getState().settings;
   if (!s) return;
   const colors = themeFromSettings(s);
-  const key = JSON.stringify(colors);
+  const glass = glassFromSettings(s);
+  const panelOpacity = s.panelOpacity ?? 100;
+  const accentStrength = s.accentStrength ?? 100;
+  const key = JSON.stringify([colors, glass, panelOpacity, accentStrength]);
   if (key === themeKey) return;
   themeKey = key;
-  applyTheme(colors);
-  cacheTheme(colors);
+  applyTheme(colors, glass, panelOpacity, accentStrength);
+  cacheTheme(colors, panelOpacity, accentStrength);
+};
+let bgKey = '';
+const applySavedBackground = () => {
+  const s = useStore.getState().settings;
+  if (!s) return;
+  const bg = bgFromSettings(s);
+  const key = JSON.stringify(bg);
+  if (key === bgKey) return;
+  const first = bgKey === '';
+  bgKey = key;
+  void applyBackground(bg);
+  cacheBackground(bg);
+  if (first) void pruneBackgrounds(bg.bgImage);
 };
 let lookKey = '';
 const applySavedLook = () => {
@@ -43,7 +63,7 @@ const applySavedLook = () => {
   lookKey = key;
   applyLook(look);
 };
-const applyAll = () => { applySound(); applySavedTheme(); applySavedLook(); };
+const applyAll = () => { applySound(); applySavedTheme(); applySavedLook(); applySavedBackground(); };
 applyAll();
 useStore.subscribe(applyAll);
 

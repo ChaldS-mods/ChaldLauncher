@@ -43,6 +43,7 @@ const schemas_1 = require("../shared/schemas");
 const errors_1 = require("./errors");
 const net_1 = require("./net");
 const offline_1 = require("./offline");
+const elyBy_1 = require("./elyBy");
 const SCOPE = 'XboxLive.signin offline_access';
 const TENANT = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 /** A server answered with an outage or a rate limit (not with «no» to this account). */
@@ -150,11 +151,14 @@ class AuthService {
     emitDeviceCode;
     openExternal;
     onChange;
+    elyFile;
     session = null;
     stored = null;
+    elyStored = null;
     loginAbort = null;
     loaded = false;
-    constructor(file, box, getConfig, saveConfig, emitDeviceCode, openExternal, onChange) {
+    elyLoaded = false;
+    constructor(file, box, getConfig, saveConfig, emitDeviceCode, openExternal, onChange, elyFile) {
         this.file = file;
         this.box = box;
         this.getConfig = getConfig;
@@ -162,6 +166,7 @@ class AuthService {
         this.emitDeviceCode = emitDeviceCode;
         this.openExternal = openExternal;
         this.onChange = onChange;
+        this.elyFile = elyFile;
     }
     async load() {
         if (this.loaded)
@@ -194,10 +199,42 @@ class AuthService {
             await fs.writeFile(this.file, JSON.stringify(this.stored), { mode: 0o600 });
         }
     }
+    /** Ely.by is a separate Yggdrasil session, never mixed with the Microsoft token file. */
+    async loadEly() {
+        if (this.elyLoaded)
+            return;
+        this.elyLoaded = true;
+        try {
+            const buf = await fs.readFile(this.elyFile);
+            this.elyStored = JSON.parse(this.box.isEncryptionAvailable() ? this.box.decryptString(buf) : buf.toString('utf8'));
+        }
+        catch {
+            this.elyStored = null;
+        }
+    }
+    async persistEly() {
+        if (!this.elyStored)
+            return;
+        await fs.mkdir(path.dirname(this.elyFile), { recursive: true });
+        const data = JSON.stringify(this.elyStored);
+        await fs.writeFile(this.elyFile, this.box.isEncryptionAvailable() ? this.box.encryptString(data) : data, { mode: 0o600 });
+    }
     async state() {
         await this.load();
         const cfg = await this.getConfig();
         const base = { configured: cfg.msClientId !== '', encryptionAvailable: this.box.isEncryptionAvailable() };
+        if (cfg.mode === 'elyby') {
+            await this.loadEly();
+            const session = this.elyStored;
+            return {
+                mode: 'elyby',
+                loggedIn: !!session,
+                name: session?.name ?? null,
+                uuid: session?.uuid ?? null,
+                configured: true,
+                encryptionAvailable: base.encryptionAvailable,
+            };
+        }
         if (cfg.mode === 'offline') {
             const ok = schemas_1.offlineNameSchema.safeParse(cfg.offlineName).success;
             return { mode: 'offline', loggedIn: ok, name: ok ? cfg.offlineName : null, uuid: ok ? (0, offline_1.offlineUuid)(cfg.offlineName) : null, ...base };
@@ -215,6 +252,15 @@ class AuthService {
         if (!parsed.success)
             throw new errors_1.AppError('OFFLINE_NAME_INVALID', parsed.error.issues[0]?.message ?? 'Некорректный ник');
         await this.saveConfig({ mode: 'offline', offlineName: parsed.data });
+        return this.notify();
+    }
+    /** Signs in through Ely.by's Yggdrasil API; the password never reaches the renderer. */
+    async loginEly(input) {
+        const session = await (0, elyBy_1.elyAuthenticate)(input.username, input.password, input.totp);
+        this.elyStored = session;
+        this.elyLoaded = true;
+        await this.persistEly();
+        await this.saveConfig({ mode: 'elyby' });
         return this.notify();
     }
     async notify() {
@@ -351,7 +397,8 @@ class AuthService {
     async logout() {
         this.session = null;
         this.stored = null;
-        await fs.rm(this.file, { force: true });
+        this.elyStored = null;
+        await Promise.all([fs.rm(this.file, { force: true }), fs.rm(this.elyFile, { force: true })]);
         return this.notify();
     }
     /**
@@ -364,6 +411,33 @@ class AuthService {
     async getLaunchAuth(opts = {}) {
         await this.load();
         const cfg = await this.getConfig();
+        if (cfg.mode === 'elyby') {
+            await this.loadEly();
+            const session = this.elyStored;
+            if (!session)
+                throw new errors_1.AppError('AUTH_REQUIRED', 'Войди в аккаунт Ely.by, чтобы запустить игру.');
+            const asLaunch = (s, offlineFallback = false) => ({
+                name: s.name, uuid: s.uuid, accessToken: s.accessToken,
+                userType: offlineFallback ? 'legacy' : 'mojang',
+                ...(offlineFallback ? { offlineFallback: true } : {}),
+            });
+            if (session.expiresAt - Date.now() > 5 * 60_000)
+                return asLaunch(session);
+            try {
+                const refreshed = await (0, elyBy_1.elyRefresh)(session.accessToken, session.clientToken);
+                if (!refreshed)
+                    throw new errors_1.AppError('AUTH_REQUIRED', 'Сессия Ely.by истекла. Войди в аккаунт заново.');
+                this.elyStored = refreshed;
+                await this.persistEly();
+                return asLaunch(refreshed);
+            }
+            catch (e) {
+                const outage = e instanceof errors_1.AppError && (e.code === 'NET_FAILED' || e.code === 'AUTH_UNAVAILABLE');
+                if (!opts.offlineFallback || !outage)
+                    throw e;
+                return asLaunch(session, true);
+            }
+        }
         if (cfg.mode === 'offline') {
             if (!schemas_1.offlineNameSchema.safeParse(cfg.offlineName).success) {
                 throw new errors_1.AppError('AUTH_REQUIRED', 'Укажи ник для офлайн-режима в настройках.');

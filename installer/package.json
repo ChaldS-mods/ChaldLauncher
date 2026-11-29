@@ -1,7 +1,7 @@
 {
   "name": "chald-installer",
   "productName": "ChaldLauncher Setup",
-  "version": "0.2.0",
+  "version": "1.1.0",
   "description": "Установщик ChaldLauncher",
   "author": "Chald Studio",
   "license": "UNLICENSED",
@@ -9,10 +9,13 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-ui.mjs",
-    "payload": "npm run build && node scripts/pack-payload.mjs",
+    "version:sync": "node scripts/sync-version.mjs",
+    "payload": "npm run version:sync && npm run build && node scripts/pack-payload.mjs",
     "dev": "npm run build && electron .",
     "test": "npm run build && node --test \"tests/**/*.test.mjs\"",
-    "dist": "npm run payload && electron-builder"
+    "dist": "npm run payload && electron-builder",
+    "payload:linux": "npm run version:sync && npm run build && node scripts/pack-payload-linux.mjs",
+    "dist:linux": "npm run payload:linux && electron-builder --config electron-builder.linux.json --linux --x64"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

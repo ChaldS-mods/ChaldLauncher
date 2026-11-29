@@ -290,6 +290,9 @@ export function FriendsPage() {
   const go = useStore((s) => s.go);
   /** Microsoft или offline-ник — оба могут пользоваться Friends / Chald ID */
   const accountReady = !!(auth?.loggedIn && auth.uuid && auth.name);
+  // лицензия: Chald-профиль создаётся автоматически по аккаунту Microsoft, без регистрации и пароля
+  const licensed = accountReady && auth?.mode === 'microsoft';
+  const [autoError, setAutoError] = useState<string | null>(null);
 
   const [busy, setBusy] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState<boolean | null>(null);
@@ -362,7 +365,17 @@ export function FriendsPage() {
       setHasSession(false);
       return;
     }
-    const has = await call('friends:hasSession');
+    let has = await call('friends:hasSession');
+    if (!has && licensed) {
+      try {
+        const r = await call('friends:session', { chaldId: null });
+        setMe(r.user);
+        setAutoError(null);
+        has = true;
+      } catch (e) {
+        setAutoError(errMsg(e));
+      }
+    }
     if (!has) {
       setHasSession(false);
       setMe(null);
@@ -376,9 +389,9 @@ export function FriendsPage() {
       setMe(r.user);
       setHasSession(true);
     }
-  }, [accountReady]);
+  }, [accountReady, licensed]);
 
-  // the login is the nickname: it is filled in for signing in, and a different PC can still type it by hand
+  // the nickname is only a default: the user can type any login on this or another PC
   useEffect(() => {
     if (auth?.name) setRegLogin((v) => v || auth.name!);
   }, [auth?.name]);
@@ -390,7 +403,7 @@ export function FriendsPage() {
     try {
       const login = regLogin.trim().replace(/^@/, '');
       const password = regPassword;
-      if (authTab === 'login' && !/^[a-zA-Z0-9_]{3,20}$/.test(login)) throw new Error('Логин (он же Chald ID): 3–20 символов, латиница, цифры и «_»');
+      if (!/^[a-zA-Z0-9_]{3,20}$/.test(login)) throw new Error('Логин (он же Chald ID): 3–20 символов, латиница, цифры и «_»');
       if (password.length < 6) throw new Error('Пароль минимум 6 символов');
       if (authTab === 'login') {
         const r = await call('friends:login', { login, password }) as { user: ChaldUser };
@@ -398,7 +411,7 @@ export function FriendsPage() {
         setHasSession(true);
         toast('ok', `Вход: ${r.user.chaldId}`);
       } else {
-        const r = await call('friends:register', { password }) as { user: ChaldUser; created: boolean };
+        const r = await call('friends:register', { login, chaldId: login, password }) as { user: ChaldUser; created: boolean };
         setMe(r.user);
         setHasSession(true);
         toast('ok', r.created ? `Аккаунт создан: ${r.user.chaldId}` : `Привязан: ${r.user.chaldId}`);
@@ -763,6 +776,25 @@ export function FriendsPage() {
     );
   }
 
+  if (hasSession === false && licensed) {
+    return (
+      <div className="page">
+        <header className="page-head">
+          <div>
+            <h1>{t('friends.title')}</h1>
+            <p className="muted">{t('friends.subtitle')}</p>
+          </div>
+        </header>
+        <Empty
+          icon="user"
+          title={autoError ? 'Не удалось подключиться к Chald' : 'Подключаемся к Chald…'}
+          text={autoError ?? `Аккаунт Microsoft ${auth?.name ?? ''} подключается автоматически — регистрация не нужна.`}
+          action={autoError ? <button className="btn btn--primary" type="button" onClick={() => void load().catch((e) => setError(errMsg(e)))}>Повторить</button> : undefined}
+        />
+      </div>
+    );
+  }
+
   if (hasSession === false) {
     return (
       <div className="page">
@@ -781,18 +813,11 @@ export function FriendsPage() {
             <button type="button" className={`btn btn--sm${authTab === 'register' ? ' btn--primary' : ''}`} onClick={() => setAuthTab('register')}>Регистрация</button>
             <button type="button" className={`btn btn--sm${authTab === 'login' ? ' btn--primary' : ''}`} onClick={() => setAuthTab('login')}>Вход</button>
           </div>
-          {authTab === 'register' ? (
-            <label className="field" style={{ display: 'block', marginBottom: 12 }}>
-              <span className="field__label">Логин и Chald ID — твой ник</span>
-              <input className="input mono" value={auth?.name ?? ''} readOnly aria-readonly="true" />
-              <span className="muted" style={{ fontSize: 12 }}>Логин привязан к нику аккаунта. По нему друзья найдут тебя и добавят в друзья.</span>
-            </label>
-          ) : (
-            <label className="field" style={{ display: 'block', marginBottom: 12 }}>
-              <span className="field__label">Логин (он же Chald ID)</span>
-              <input className="input mono" value={regLogin} onChange={(e) => setRegLogin(e.target.value)} placeholder="my_login" maxLength={20} spellCheck={false} autoComplete="username" />
-            </label>
-          )}
+          <label className="field" style={{ display: 'block', marginBottom: 12 }}>
+            <span className="field__label">Логин (он же Chald ID)</span>
+            <input className="input mono" value={regLogin} onChange={(e) => setRegLogin(e.target.value)} placeholder="my_login" maxLength={20} spellCheck={false} autoComplete="username" />
+            <span className="muted" style={{ fontSize: 12 }}>Можно задать свой логин — ник Minecraft не меняется. По нему друзья найдут тебя и добавят в друзья.</span>
+          </label>
           <label className="field" style={{ display: 'block', marginBottom: 12 }}>
             <span className="field__label">Пароль</span>
             <input className="input" type="password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="минимум 6 символов" maxLength={72} autoComplete={authTab === 'login' ? 'current-password' : 'new-password'} />
@@ -805,14 +830,14 @@ export function FriendsPage() {
           <button
             className="btn btn--primary"
             type="button"
-            disabled={registering || (authTab === 'login' && !regLogin.trim()) || regPassword.length < 6}
+            disabled={registering || !regLogin.trim() || regPassword.length < 6}
             onClick={() => void registerChald()}
             style={{ width: '100%' }}
           >
             {registering ? '…' : authTab === 'login' ? 'Войти' : 'Зарегистрироваться'}
           </button>
           <p className="muted" style={{ marginTop: 12, fontSize: 12 }}>
-            Логин — это твой Chald ID. Ник Minecraft берётся из аккаунта лаунчера.
+            Логин — это твой Chald ID. Ник Minecraft берётся из аккаунта лаунчера и не меняется при регистрации.
           </p>
         </div>
       </div>

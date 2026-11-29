@@ -50,11 +50,36 @@
         <p class="hint" id="space">&nbsp;</p>
 
         <label class="check"><input type="checkbox" id="optDesktop" checked /><span class="check__box"></span><span>Ярлык на рабочем столе</span></label>
-        <label class="check"><input type="checkbox" id="optMenu" checked /><span class="check__box"></span><span>Ярлык в меню «Пуск»</span></label>
+        <label class="check"><input type="checkbox" id="optMenu" checked /><span class="check__box"></span><span id="optMenuLabel">Ярлык в меню «Пуск»</span></label>
 
         <div class="footer">
           <button class="btn" id="btnCancel" type="button">Отмена</button>
-          <button class="btn btn--primary" id="btnInstall" type="button">Установить</button>
+          <button class="btn btn--primary" id="btnNext" type="button">Далее</button>
+          <button class="btn btn--primary" id="btnInstall" type="button" hidden>Установить</button>
+        </div>
+      </section>
+
+      <section class="page" id="pageAgreement" hidden>
+        <h2>Пользовательское соглашение</h2>
+        <p class="lead">Информация о том, какие данные обрабатывает ChaldLauncher.</p>
+        <div class="agreement agreement--page">
+          <div class="agreement__body agreement__body--page">
+            <p>Устанавливая и используя ChaldLauncher, вы соглашаетесь с тем, что Chald Studio обрабатывает данные, необходимые для работы лаунчера, аккаунта Chald ID и сервисов друзей.</p>
+            <p><strong>Какие данные мы собираем и передаём на сервер Chald Studio:</strong></p>
+            <ul>
+              <li>данные аккаунта: Chald ID / логин, ник и UUID Minecraft, отображаемое имя, биография, аватар и статус;</li>
+              <li>список друзей и заявки, личные и групповые сообщения (текст, изображения, сборки), приглашения и сигналы звонков;</li>
+              <li>по вашим запросам к Чалди: сообщения диалога, а также данные, которые Чалди читает у лаунчера для ответа — настройки и список инстансов, версии модов, логи и краш-отчёты, содержимое запрошенных вами файлов;</li>
+              <li>технические данные лаунчера: версию, платформу (ОС и архитектуру), идентификатор сессии, статус (лаунчер / игра), название запущенной игры, время использования и число сессий;</li>
+              <li>IP-адрес и служебную информацию сетевого запроса — их получает сервер при каждом обращении;</li>
+              <li>пароль при входе — передаётся по защищённому соединению и хранится на сервере только в виде хэша.</li>
+            </ul>
+            <p>Эти данные нужны для входа, синхронизации друзей и сообщений, работы Чалди, а также для диагностики и защиты сервиса. Данные диалога и прочитанные Чалди файлы отправляются на сервер Chald Studio и используемую им модель ИИ. Лаунчер не читает ваши локальные файлы без вашего запроса к Чалди.</p>
+          </div>
+        </div>
+        <div class="footer">
+          <button class="btn" id="btnAgreementBack" type="button">Назад</button>
+          <button class="btn btn--primary" id="btnAgree" type="button">Принять</button>
         </div>
       </section>
 

@@ -4,7 +4,7 @@ import { call, errMsg } from '../api';
 import { useI18n, localeTag } from '../i18n';
 import { useStore } from '../store';
 import { Icon } from './Icon';
-import { Skeleton } from './ui';
+import { Skeleton, Select } from './ui';
 import { WorldPickerModal } from './WorldPickerModal';
 
 const TYPE_LABEL = { release: 'Release', beta: 'Beta', alpha: 'Alpha' } as const;
@@ -202,7 +202,7 @@ export function CurseForgeProject({
           <label className="mr-install__label" htmlFor="cf-version">
             {t('modrinth.versions')}
           </label>
-          <select
+          <Select
             id="cf-version"
             className="input input--auto"
             value={chosen}
@@ -215,7 +215,7 @@ export function CurseForgeProject({
                 {f.displayName} · {shortList(f.gameVersions, 2)} · {TYPE_LABEL[f.releaseType]}
               </option>
             ))}
-          </select>
+          </Select>
           <button
             className={`btn ${isDone ? 'btn--done' : 'btn--primary'}`}
             disabled={disabled}

@@ -3,9 +3,10 @@ import type { InstanceView, ModrinthHit, ModrinthProjectInfo, ModrinthVersionInf
 import { call, errMsg } from '../api';
 import { useI18n, localeTag } from '../i18n';
 import { useStore } from '../store';
+import { DownloadDetailsButton } from './DownloadDetailsButton';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
-import { Skeleton } from './ui';
+import { Skeleton, Select } from './ui';
 import { WorldPickerModal } from './WorldPickerModal';
 
 const TYPE_LABEL = { release: 'Release', beta: 'Beta', alpha: 'Alpha' } as const;
@@ -194,7 +195,7 @@ export function ModrinthProject({
           <label className="mr-install__label" htmlFor="mr-version">
             {t('modrinth.versions')}
           </label>
-          <select
+          <Select
             id="mr-version"
             className="input input--auto"
             value={chosen}
@@ -207,7 +208,7 @@ export function ModrinthProject({
                 {v.versionNumber} · {shortList(v.gameVersions, 2)} · {TYPE_LABEL[v.type]}
               </option>
             ))}
-          </select>
+          </Select>
           <button
             className={`btn ${isDone ? 'btn--done' : 'btn--primary'}`}
             disabled={disabled}
@@ -222,10 +223,13 @@ export function ModrinthProject({
           </p>
         )}
         {packRunning && packOp && (
-          <p className="muted mr-op">
-            {packOp.label}
-            {packOp.fraction != null ? ` — ${Math.round(packOp.fraction * 100)}%` : ''}
-          </p>
+          <>
+            <p className="muted mr-op">
+              {packOp.label}
+              {packOp.fraction != null ? ` — ${Math.round(packOp.fraction * 100)}%` : ''}
+            </p>
+            <DownloadDetailsButton opId={packOp.opId} />
+          </>
         )}
         {isDone && inst && <p className="muted mr-install__hint">✓ {inst.name}</p>}
         {!isPack && !inst && (

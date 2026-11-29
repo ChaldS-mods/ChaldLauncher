@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent }
 
 // Sandboxed preload: only `electron` can be required here, so shared code is not imported at runtime.
 const CHANNEL_RE = /^[a-z]+:[a-zA-Z]+$/;
-const EVENT_RE = /^(op|game|auth|wardrobe|overlay):[a-zA-Z]+$/;
+const EVENT_RE = /^(op|game|auth|wardrobe|overlay|server|servers):[a-zA-Z]+$/;
 
 contextBridge.exposeInMainWorld('chald', {
   setZoom(factor: number): void {

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { InstanceView, LoaderType, LoaderVersionEntry } from '../../shared/types';
 import { LOADERS } from '../../shared/types';
+import { filterVersions } from '../../shared/versionList';
 import { changeVersionSchema } from '../../shared/schemas';
 import { call, errMsg } from '../api';
 import { useMcVersions } from '../hooks';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
 import { LOADER_LABEL, loaderText } from '../util';
-import { Field, Modal } from './ui';
+import { Field, Modal, Select } from './ui';
 
 /**
  * Moves an existing instance to another Minecraft version and/or another loader. Worlds, settings, resource packs
@@ -28,7 +29,7 @@ export function ChangeVersionDialog({ inst, onClose }: { inst: InstanceView; onC
   const [error, setError] = useState<string | null>(null);
 
   const shown = useMemo(
-    () => versions.filter((v) => v.type === 'release' || snapshots || v.id === mcVersion || v.id === inst.mcVersion),
+    () => filterVersions(versions, { showSnapshots: snapshots, showOld: true, pinned: [mcVersion, inst.mcVersion] }),
     [versions, snapshots, mcVersion, inst.mcVersion],
   );
   const latest = useMemo(() => versions.find((v) => v.type === 'release') ?? null, [versions]);
@@ -113,13 +114,13 @@ export function ChangeVersionDialog({ inst, onClose }: { inst: InstanceView; onC
 
         <div className="form-grid">
           <Field label={t('instances.mcVersion')} error={versionsError} hint={loading ? t('common.loading') : undefined}>
-            <select className="input" value={mcVersion} onChange={(e) => setMcVersion(e.target.value)} disabled={loading && !versions.length}>
+            <Select className="input" value={mcVersion} onChange={(e) => setMcVersion(e.target.value)} disabled={loading && !versions.length}>
               {shown.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.id}{v.id === inst.mcVersion ? ` (${t('changeVersion.currentTag')})` : ''}{v.type !== 'release' ? ` (${v.type === 'snapshot' ? t('versions.snapshot') : 'old'})` : ''}
+                  {v.id}{v.id === inst.mcVersion ? ` (${t('changeVersion.currentTag')})` : ''}{v.type !== 'release' ? ` (${v.type === 'snapshot' ? t('versions.snapshot') : v.type === 'old_beta' ? t('versions.oldBeta') : t('versions.oldAlpha')})` : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <div className="field">
             <span className="field__label">{t('versions.snapshots')}</span>
@@ -155,13 +156,13 @@ export function ChangeVersionDialog({ inst, onClose }: { inst: InstanceView; onC
         </div>
         {loader !== 'vanilla' && (
           <Field label={LOADER_LABEL[loader]} error={loaders.error} hint={loaders.loading ? t('common.loading') : undefined}>
-            <select className="input" value={loaderVersion} onChange={(e) => setLoaderVersion(e.target.value)} disabled={loaders.loading || !loaders.list.length}>
+            <Select className="input" value={loaderVersion} onChange={(e) => setLoaderVersion(e.target.value)} disabled={loaders.loading || !loaders.list.length}>
               {loaders.list.map((l) => (
                 <option key={l.version} value={l.version}>
                   {l.version}{l.recommended ? ' ★' : ''}{l.stable ? '' : ' β'}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         )}
 

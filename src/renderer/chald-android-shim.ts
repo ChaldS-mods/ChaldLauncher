@@ -3,7 +3,6 @@
 declare global {
   interface Window {
     ChaldNative?: { invoke(id: string, channel: string, json: string): void };
-    chald?: unknown;
     __chaldResolve?: (id: string, ok: boolean, json: string) => void;
     __chaldEmit?: (channel: string, json: string) => void;
   }

@@ -3,6 +3,7 @@ import type { InstalledMod, InstalledModsReport, InstanceView } from '../../shar
 import { call, errMsg } from '../api';
 import { useStore } from '../store';
 import { formatDate, formatSize } from '../util';
+import { DownloadDetailsButton } from './DownloadDetailsButton';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Empty, Skeleton } from './ui';
@@ -29,9 +30,21 @@ export function useInstalledMods(instId: string | null, active: boolean): Instal
     const my = ++seq.current;
     setLoading(true);
     try {
-      const r = await call('modrinth:installed', { id: instId });
+      const ids = await call('modrinth:installed', { id: instId, kind: 'mod' });
       if (my !== seq.current) return;
-      setReport(r);
+      const mods: InstalledMod[] = ids.map((projectId) => ({
+        file: projectId,
+        name: projectId,
+        version: null,
+        enabled: true,
+        size: 0,
+        projectId,
+        slug: null,
+        iconDataUrl: null,
+        source: 'modrinth',
+        update: null,
+      }));
+      setReport({ mods, checkedAt: new Date().toISOString(), error: null });
       setFailure(null);
     } catch (e) {
       if (my !== seq.current) return;
@@ -114,10 +127,18 @@ export function InstalledMods({ inst, state, locked, onOpen, onBrowse }: Props) 
     void refreshInstances();
   };
 
+  const installUpdate = async (m: InstalledMod) => {
+    if (!m.projectId || !m.update) throw new Error('Нет данных обновления Modrinth');
+    await call('modrinth:install', { id: inst.id, projectId: m.projectId, kind: 'mod', versionId: m.update.versionId });
+    if (m.update.fileName !== m.file) {
+      await call('content:remove', { id: inst.id, kind: 'mods', file: m.file, confirm: true });
+    }
+  };
+
   const updateOne = async (m: InstalledMod) => {
     setBusy((b) => new Set(b).add(m.file));
     try {
-      await call('modrinth:updateMod', { id: inst.id, file: m.file });
+      await installUpdate(m);
       toast('ok', `Обновлено: ${m.name} → ${m.update?.versionNumber ?? 'новая версия'}`);
     } catch (e) {
       toast('error', `${m.name}: ${errMsg(e)}`);
@@ -137,7 +158,7 @@ export function InstalledMods({ inst, state, locked, onOpen, onBrowse }: Props) 
     for (const m of list) {
       setBusy(new Set([m.file]));
       try {
-        await call('modrinth:updateMod', { id: inst.id, file: m.file });
+        await installUpdate(m);
         ok++;
       } catch (e) {
         failed++;
@@ -199,7 +220,12 @@ export function InstalledMods({ inst, state, locked, onOpen, onBrowse }: Props) 
               ? 'Обновления не проверены'
               : `Найдено на Modrinth: ${onModrinth} • ${withUpdate.length > 0 ? `есть обновления: ${withUpdate.length}` : 'все моды актуальны'} • проверено ${formatDate(report.checkedAt)}`}
           </p>
-          {working && op?.status === 'running' && <p className="mr-op">{op.label}{bulk ? ` (готово ${bulk.done} из ${bulk.total})` : ''}</p>}
+          {working && op?.status === 'running' && (
+            <>
+              <p className="mr-op">{op.label}{bulk ? ` (готово ${bulk.done} из ${bulk.total})` : ''}</p>
+              <DownloadDetailsButton opId={op.opId} />
+            </>
+          )}
         </div>
         <button className="btn" disabled={loading || working} onClick={() => void reload()}>
           <Icon name="refresh" size={16} /> {loading ? 'Проверяю…' : 'Проверить снова'}

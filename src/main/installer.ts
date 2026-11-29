@@ -8,6 +8,7 @@ import { downloadFile, isFileValid, runPool, type DownloadSpec } from './downloa
 import { resolveInside } from './paths';
 import { readJson, writeJsonAtomic } from './storage';
 import { assertLoaderCompatible, isProfileLoader, profileUrl, versionPaths, type VersionCatalog } from './versions';
+import { isVirtualAssetIndex, materializeVirtualAssets, missingVirtualAssets, type AssetIndexData } from './legacyAssets';
 import { installForgeLike } from './forgeInstall';
 import { netJson } from './net';
 import {
@@ -27,12 +28,6 @@ export interface InstallRequest {
 export interface InstallHooks {
   /** Java able to run Forge/NeoForge processors; finds or downloads it */
   javaFor(requiredMajor: number): Promise<string>;
-}
-
-interface AssetIndex {
-  objects: Record<string, { hash: string; size: number }>;
-  map_to_resources?: boolean;
-  virtual?: boolean;
 }
 
 /** Read a version json and resolve `inheritsFrom` into one merged description. */
@@ -113,10 +108,8 @@ export async function installVersion(
     { url: resolved.assetIndex.url, dest: indexFile, sha1: resolved.assetIndex.sha1, size: resolved.assetIndex.size, purpose: 'Индекс ресурсов' },
     { signal },
   );
-  const index = (await readJson<AssetIndex>(indexFile))!;
-  if (index.map_to_resources || index.virtual) {
-    throw new AppError('VERSION_UNSUPPORTED', 'Очень старые версии Minecraft (до 1.7) пока не поддерживаются');
-  }
+  const index = (await readJson<AssetIndexData>(indexFile))!;
+  const virtual = isVirtualAssetIndex(index);
 
   const libs = resolveLibraries(resolved, { platform, features: {} });
   const tasks: DownloadSpec[] = [
@@ -159,6 +152,11 @@ export async function installVersion(
     emit();
   });
   emit(true);
+  if (virtual) {
+    // Minecraft 1.6 and older look up resources by name under `--assetsDir` instead of by hash.
+    report({ label: 'Подготовка ресурсов старой версии…', fraction: null });
+    await materializeVirtualAssets(dirs.assets, resolved.assetIndex!.id, index.objects);
+  }
   return { versionId };
 }
 
@@ -180,7 +178,7 @@ export async function verifyInstall(dirs: SharedDirs, versionId: string, platfor
   }
   if (missingLibs) problems.push(`Не хватает библиотек: ${missingLibs}`);
   if (resolved.assetIndex) {
-    const idx = await readJson<AssetIndex>(path.join(dirs.assets, 'indexes', `${resolved.assetIndex.id}.json`)).catch(() => null);
+    const idx = await readJson<AssetIndexData>(path.join(dirs.assets, 'indexes', `${resolved.assetIndex.id}.json`)).catch(() => null);
     if (!idx) problems.push('Нет индекса ресурсов');
     else {
       let missing = 0;
@@ -192,6 +190,10 @@ export async function verifyInstall(dirs: SharedDirs, versionId: string, platfor
         }
       }
       if (missing) problems.push(`Не хватает файлов ресурсов: ${missing}`);
+      if (isVirtualAssetIndex(idx)) {
+        const missingVirtual = missingVirtualAssets(dirs.assets, resolved.assetIndex.id, idx.objects);
+        if (missingVirtual) problems.push(`Не хватает ресурсов старой версии: ${missingVirtual}`);
+      }
     }
   }
   return problems;

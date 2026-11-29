@@ -1,15 +1,19 @@
 import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import type { IpcContract, IpcResult } from '../shared/ipc';
 import {
-  appSettingsPatchSchema, createInstanceSchema, dnsTestSchema, mojangLaunchSchema, mojangStoreSchema, presencePageSchema, fileNameSchema, instanceIdSchema, modrinthIdSchema, modrinthSearchSchema, modrinthVersionsSchema, offlineNameSchema,
-  updateInstanceSchema, changeVersionSchema,
+  appSettingsPatchSchema, arrangeInstancesSchema, createInstanceSchema, dnsTestSchema, mojangLaunchSchema, mojangStoreSchema, presencePageSchema, fileNameSchema, instanceIdSchema, modrinthIdSchema, modrinthSearchSchema, modrinthVersionsSchema, offlineNameSchema,
+  serverCreateSchema, serverIdSchema, serverUpdateSchema, updateInstanceSchema, changeVersionSchema, studioBuildSchema, pluginInstallZipSchema,
 } from '../shared/schemas';
+import { studioCompatSources, studioDependencies, studioSlug } from '../shared/studio';
+import AdmZip from 'adm-zip';
 import { randomBytes } from 'node:crypto';
 import { applyPlan, importJars, planArchive } from './archiveImport';
+import { downloadFile } from './download';
 import type { ArchiveAnalysis, ContentAddResult } from '../shared/archive';
 import { importContent, listContent, removeContent, toggleContent } from './content';
 import { AppError } from './errors';
@@ -35,7 +39,7 @@ function isTrusted(e: IpcMainInvokeEvent, trustedOrigins: string[]): boolean {
   return trustedOrigins.some((o) => url.startsWith(o));
 }
 
-/** Login = Chald ID: 3–20 chars, Latin letters, digits and "_"; a leading "@" typed by habit is dropped. */
+/** Chald login / ID: 3–20 chars, Latin letters, digits and "_"; a leading "@" typed by habit is dropped. */
 const chaldLoginSchema = z
   .string()
   .transform((v) => v.trim().replace(/^@/, ''))
@@ -72,6 +76,195 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     return { gameDir: await s.instances.gameDir(id), loader: meta.loader.type };
   }
 
+  function runCommand(exe: string, args: string[], cwd: string): Promise<{ code: number | null; output: string }> {
+    return new Promise((resolve) => {
+      let output = '';
+      let done = false;
+      let timer: NodeJS.Timeout | undefined;
+      const child = spawn(exe, args, { cwd, windowsHide: true });
+      const finish = (code: number | null) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        resolve({ code, output });
+      };
+      timer = setTimeout(() => {
+        output += '\nПревышено время сборки (120 с)\n';
+        child.kill();
+        finish(-1);
+      }, 120000);
+      child.stdout?.on('data', (d: Buffer) => { output += d.toString(); });
+      child.stderr?.on('data', (d: Buffer) => { output += d.toString(); });
+      child.on('error', (e) => { output += `\n${e.message}\n`; finish(-1); });
+      child.on('close', (code) => finish(code));
+    });
+  }
+
+  function jdkTool(javaPath: string, tool: string): string {
+    const name = process.platform === 'win32' ? `${tool}.exe` : tool;
+    if (javaPath.trim()) {
+      const candidate = path.join(path.dirname(javaPath), name);
+      if (existsSync(candidate)) return candidate;
+    }
+    return name; // fall back to PATH
+  }
+
+  async function javaFilesUnder(dir: string): Promise<string[]> {
+    const out: string[] = [];
+    const walk = async (d: string): Promise<void> => {
+      for (const entry of await fsp.readdir(d, { withFileTypes: true })) {
+        if (entry.name === 'build' || entry.name === 'node_modules') continue;
+        const full = path.join(d, entry.name);
+        if (entry.isDirectory()) await walk(full);
+        else if (entry.name.endsWith('.java')) out.push(path.relative(dir, full));
+      }
+    };
+    await walk(dir);
+    return out.sort();
+  }
+
+  /** Downloads each declared API jar once; later builds only reuse the cached file. */
+  async function studioClasspath(req: z.infer<typeof studioBuildSchema>, root: string, output: string[]): Promise<string[]> {
+    const deps = studioDependencies(req.template);
+    if (!deps.length) return [];
+    const cache = path.join(app.getPath('userData'), 'studio', 'deps');
+    await fsp.mkdir(cache, { recursive: true });
+    const jars: string[] = [];
+    for (const dep of deps) {
+      const dest = path.join(cache, dep.file);
+      try {
+        await downloadFile({ url: dep.url, dest, purpose: `Chald Studio: ${dep.label}` });
+        jars.push(dest);
+      } catch (e) {
+        output.push(`Не удалось получить ${dep.label}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    output.push(`Зависимости: ${jars.length}/${deps.length} реальных API-jar из Maven`);
+
+    for (const [rel, source] of Object.entries(studioCompatSources(req.template))) {
+      const target = path.resolve(root, '.studio-compat', rel);
+      if (target !== root && !target.startsWith(root + path.sep)) continue;
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, source, 'utf8');
+    }
+    return jars;
+  }
+
+  handle('studio:build', async (arg) => {
+    const req = studioBuildSchema.parse(arg);
+    const started = Date.now();
+    const root = path.join(app.getPath('userData'), 'studio', req.id);
+    await fsp.rm(root, { recursive: true, force: true });
+    const output: string[] = [];
+
+    for (const [rel, content] of Object.entries(req.files)) {
+      const target = path.resolve(root, rel);
+      if (target !== root && !target.startsWith(root + path.sep)) {
+        throw new AppError('PATH_TRAVERSAL', 'Путь файла выходит за пределы проекта');
+      }
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, content, 'utf8');
+    }
+
+    let ok = true;
+    for (const [rel, content] of Object.entries(req.files)) {
+      if (!rel.endsWith('.json')) continue;
+      try {
+        JSON.parse(content);
+      } catch (e) {
+        output.push(`Ошибка JSON в ${rel}: ${e instanceof Error ? e.message : String(e)}`);
+        ok = false;
+      }
+    }
+
+    let artifact: string | null = null;
+    const settings = await s.settings.get();
+    const jars = await studioClasspath(req, root, output);
+    const dependenciesReady = jars.length === studioDependencies(req.template).length;
+    if (!dependenciesReady) ok = false;
+    const sources = await javaFilesUnder(root);
+
+    if (sources.length) {
+      output.push(`Компиляция: ${sources.length} Java-файл(ов) с реальными API-зависимостями`);
+      const classes = path.join(root, 'build', 'classes');
+      await fsp.mkdir(classes, { recursive: true });
+      const classpath = jars.length ? ['-cp', jars.join(path.delimiter)] : [];
+      const res = await runCommand(
+        jdkTool(settings.javaPath, 'javac'),
+        ['-encoding', 'UTF-8', '-proc:none', ...classpath, '-d', classes, ...sources.map((f) => path.join(root, f))],
+        root,
+      );
+      for (const line of res.output.split(/\r?\n/)) if (line.trim()) output.push(line.trimEnd());
+      ok = res.code === 0 && dependenciesReady;
+      output.push(ok ? 'Компиляция завершена успешно' : `Компиляция прервана (код ${res.code ?? '?'})`);
+
+      if (ok && req.mode === 'package') {
+        const jarName = studioSlug(req.name) + '.jar';
+        const jarPath = path.join(root, 'build', jarName);
+        const jarRes = await runCommand(jdkTool(settings.javaPath, 'jar'), ['cf', jarPath, '-C', classes, '.'], root);
+        for (const line of jarRes.output.split(/\r?\n/)) if (line.trim()) output.push(line.trimEnd());
+        if (jarRes.code === 0) {
+          artifact = `studio/${req.id}/build/${jarName}`;
+          output.push('Готовый JAR: ' + artifact);
+        } else {
+          ok = false;
+          output.push(`Не удалось собрать JAR (код ${jarRes.code ?? '?'})`);
+        }
+      }
+    } else if (req.template === 'launcher') {
+      output.push('Плагин ChaldLauncher: манифест и исходники записаны');
+      output.push('После сохранения проекта плагин загружается в лаунчер — открой вкладку «Плагины»');
+    } else if (req.template === 'resourcepack') {
+      output.push('Ресурспак: JSON проверен. Сожми папку проекта в ZIP для Minecraft.');
+      if (req.mode === 'package') {
+        artifact = `studio/${req.id}`;
+        output.push('Папка проекта: ' + artifact);
+      }
+    } else {
+      output.push('В проекте нет Java-файлов — компиляция не требуется');
+    }
+
+    return { ok, output, artifact, durationMs: Date.now() - started };
+  });
+
+  handle('plugin:installZip', async (arg) => {
+    const req = pluginInstallZipSchema.parse(arg);
+    const zip = new AdmZip(Buffer.from(req.data, 'base64'));
+    const files: Record<string, string> = {};
+    const warnings: string[] = [];
+    let total = 0;
+
+    for (const entry of zip.getEntries()) {
+      if (entry.isDirectory) continue;
+      const parts = entry.entryName.replace(/\\/g, '/').split('/').filter((p) => p && p !== '.');
+      const name = parts.join('/');
+      if (!name || parts.some((p) => p === '..') || parts[0] === '__MACOSX' || parts.some((p) => p.startsWith('.'))) {
+        warnings.push(`Пропущен небезопасный путь: ${entry.entryName}`);
+        continue;
+      }
+      if (name.length > 300) {
+        warnings.push(`Пропущен слишком длинный путь: ${name}`);
+        continue;
+      }
+      let data: Buffer;
+      try {
+        data = entry.getData();
+      } catch {
+        warnings.push(`Не удалось прочитать ${name}`);
+        continue;
+      }
+      if (data.length > 200000 || total + data.length > 4 * 1024 * 1024 || data.includes(0)) {
+        warnings.push(`Пропущен бинарный или слишком большой файл: ${name}`);
+        continue;
+      }
+      total += data.length;
+      files[name] = data.toString('utf8');
+    }
+
+    if (!Object.keys(files).length) throw new AppError('EMPTY_PLUGIN_ZIP', 'В ZIP нет текстовых файлов плагина');
+    return { files, warnings };
+  });
+
   handle('app:info', async () => ({
     version: app.getVersion(),
     platform: process.platform,
@@ -87,8 +280,12 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     const w = winOf(e);
     if (!w) return;
     if (action === 'minimize') w.minimize();
-    else if (action === 'maximize') (w.isMaximized() ? w.unmaximize() : w.maximize());
-    else w.close();
+    else if (action === 'maximize') {
+      // The launcher starts fullscreen; the titlebar button toggles it back on/off.
+      if (w.isFullScreen()) w.setFullScreen(false);
+      else if (w.isMaximized()) w.unmaximize();
+      else w.maximize();
+    } else w.close();
   });
 
   handle('settings:get', () => s.settings.get());
@@ -109,13 +306,17 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
         execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: 20000, windowsHide: true, maxBuffer: 1 << 20 }, (err, out) => (err ? reject(err) : resolve(out))),
       ),
     exists: (file) => fsp.access(file).then(() => true, () => false),
-    // only URIs built by MojangGames (minecraft:, ms-windows-store:) get here, never a string from the renderer
+    // only URIs built by MojangGames (minecraft:, ms-windows-store:, https:) get here, never a string from the renderer
     openUri: (uri) => shell.openExternal(uri),
     spawnDetached: (file, args) => {
       const child = spawn(file, args, { detached: true, stdio: 'ignore' });
       child.on('error', () => undefined);
       child.unref();
     },
+    run: (file, args) =>
+      new Promise((resolve, reject) =>
+        execFile(file, args, { timeout: 120000, windowsHide: true, maxBuffer: 1 << 20 }, (err, out) => (err ? reject(err) : resolve(out))),
+      ),
   });
   handle('mojang:status', () => mojang.status());
   handle('mojang:launch', (arg) => {
@@ -139,6 +340,7 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
   });
 
   handle('instances:list', () => s.instances.list(s.ctx()));
+  handle('instances:arrange', (arg) => s.instances.arrange(arrangeInstancesSchema.parse(arg), s.ctx()));
   handle('instances:create', async (arg) => s.instances.create(createInstanceSchema.parse(arg), s.ctx()));
   handle('instances:update', async (arg) => {
     const { id, patch } = z.object({ id: instanceIdSchema, patch: updateInstanceSchema }).parse(arg);
@@ -331,6 +533,15 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     const file = r.filePath.toLowerCase().endsWith('.chaldlauncher') ? r.filePath : `${r.filePath}.chaldlauncher`;
     return { ...(await s.exportChaldPack(id, file, includeWorlds)), file };
   });
+  handle('mrpack:inspect', async (_arg, e) => {
+    const w = winOf(e);
+    const opts = { title: 'Импорт сборки Modrinth (.mrpack)', properties: ['openFile'] as 'openFile'[], filters: [{ name: 'Сборка Modrinth', extensions: ['mrpack'] }] };
+    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    return s.inspectMrpack(r.filePaths[0]);
+  });
+  handle('mrpack:import', (arg) => s.startMrpack(z.object({ token: z.string().regex(/^[a-f0-9]{16}$/) }).parse(arg).token));
+
   handle('launchers:detect', () => {
     const safe = (name: 'appData' | 'documents' | 'home'): string | undefined => {
       try { return app.getPath(name); } catch { return undefined; }
@@ -411,6 +622,10 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     if (r.canceled) return { added: [], problems: [] };
     return s.wardrobe.importFiles(r.filePaths);
   });
+  handle('wardrobe:importElyBy', (arg) => {
+    const { nickname } = z.object({ nickname: z.string().trim().min(3).max(16) }).parse(arg);
+    return s.wardrobe.importElyBy(nickname);
+  });
   handle('wardrobe:update', (arg) => {
     const { id, patch } = z.object({ id: skinId, patch: z.object({ name: skinName.optional(), variant: z.enum(['classic', 'slim']).optional() }) }).parse(arg);
     return s.wardrobe.update(id, patch);
@@ -446,17 +661,21 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     return s.friends.fetchAvatarDataUrl(userId);
   });
   handle('friends:register', async (arg) => {
-    // the login IS the Chald ID, and it is bound to the account nickname (Microsoft or offline): the client sends only a password
-    const body = z.object({ password: z.string().min(6).max(72) }).parse(arg ?? {});
+    const body = z.object({
+      login: chaldLoginSchema.optional(),
+      chaldId: chaldLoginSchema.optional(),
+      password: z.string().min(6).max(72),
+    }).parse(arg ?? {});
     const st = await s.auth.state();
     if (!st.loggedIn || !st.uuid || !st.name) {
       throw new AppError('FRIENDS_AUTH', 'Сначала укажи offline-ник или войди через Microsoft.');
     }
-    const login = chaldLoginSchema.safeParse(st.name);
-    if (!login.success) {
-      throw new AppError('FRIENDS_AUTH', 'Ник должен быть из 3–20 символов (латиница, цифры, «_»), чтобы стать Chald ID.');
+    const nick = chaldLoginSchema.safeParse(st.name);
+    if (!body.login && !nick.success) {
+      throw new AppError('FRIENDS_AUTH', 'Логин (он же Chald ID): 3–20 символов, латиница, цифры и «_»');
     }
-    return s.friends.registerAccount(login.data, body.password, st.uuid, st.name);
+    const login = body.login ?? (nick.success ? nick.data : '');
+    return s.friends.registerAccount(login, body.password, st.uuid, st.name, body.chaldId ?? login);
   });
   handle('friends:login', async (arg) => {
     const body = z.object({
@@ -642,10 +861,23 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
 
 
   handle('java:detect', () => detectJava(s.dirs));
+  handle('system:openExternal', (arg) => {
+    const { url } = z.object({ url: z.string().url() }).parse(arg);
+    if (new URL(url).protocol !== 'https:') throw new AppError('INVALID_ARGS', 'Разрешены только https-ссылки');
+    void shell.openExternal(url);
+  });
   handle('system:memory', () => systemMemory());
 
   handle('auth:state', () => s.auth.state());
   handle('auth:login', (arg) => s.auth.login(z.object({ method: z.enum(['browser', 'code']).default('browser') }).parse(arg ?? {}).method));
+  handle('auth:loginEly', (arg) => {
+    const a = z.object({
+      username: z.string().min(1).max(128),
+      password: z.string().min(1).max(512),
+      totp: z.string().max(16).optional(),
+    }).parse(arg);
+    return s.auth.loginEly(a);
+  });
   handle('auth:cancel', () => s.auth.cancel());
   handle('auth:logout', () => s.auth.logout());
   handle('auth:setOffline', (arg) => s.auth.setOffline(z.object({ name: offlineNameSchema }).parse(arg).name));
@@ -653,6 +885,54 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
   handle('game:launch', (arg) => s.games.launch(idArg.parse(arg).id));
   handle('game:stop', (arg) => s.games.stop(idArg.parse(arg).id));
   handle('game:logs', (arg) => s.games.getLogs(idArg.parse(arg).id));
+  handle('game:crashLogs', async (arg) => s.games.getCrashLogs(idArg.parse(arg).id));
+
+  const serverHostArg = z.object({
+    id: instanceIdSchema,
+    world: z.string().min(1).max(64),
+    port: z.number().int().min(1).max(65535).optional(),
+  });
+  handle('server:host', (arg) => {
+    const a = serverHostArg.parse(arg);
+    return s.servers.host(a.id, a.world, a.port);
+  });
+  handle('server:stop', (arg) => s.servers.stop(idArg.parse(arg).id));
+  handle('server:status', (arg) => s.servers.status(idArg.parse(arg).id));
+  handle('server:logs', (arg) => s.servers.logsOf(idArg.parse(arg).id));
+
+  const serverRef = z.object({ id: serverIdSchema });
+  handle('servers:list', () => s.servers.list());
+  handle('servers:create', (arg) => s.servers.create(serverCreateSchema.parse(arg)));
+  handle('servers:update', (arg) => s.servers.update(serverUpdateSchema.parse(arg)));
+  handle('servers:remove', (arg) => s.servers.remove(serverRef.parse(arg).id));
+  handle('servers:host', (arg) => s.servers.hostServer(serverRef.parse(arg).id));
+  handle('servers:stop', (arg) => s.servers.stopServer(serverRef.parse(arg).id));
+  handle('servers:status', (arg) => s.servers.statusServer(serverRef.parse(arg).id));
+  handle('servers:logs', (arg) => s.servers.logsOfServer(serverRef.parse(arg).id));
+  handle('servers:stats', (arg) => s.servers.statsOfServer(serverRef.parse(arg).id));
+  handle('servers:command', (arg) => s.servers.commandServer(z.object({ id: serverIdSchema, command: z.string().max(2000) }).parse(arg)));
+  handle('servers:openFolder', async (arg) => {
+    const dir = await s.servers.folderOf(serverRef.parse(arg).id);
+    const err = await shell.openPath(dir);
+    if (err) throw new AppError('OPEN_FAILED', err);
+  });
+  handle('servers:configFiles', (arg) => s.servers.configFiles(serverRef.parse(arg).id));
+  handle('servers:readConfig', (arg) => {
+    const { id, file } = z.object({ id: serverIdSchema, file: z.string().max(512) }).parse(arg);
+    return s.servers.readConfig(id, file);
+  });
+  handle('servers:writeConfig', (arg) => {
+    const { id, file, content } = z.object({ id: serverIdSchema, file: z.string().max(512), content: z.string().max(300000) }).parse(arg);
+    return s.servers.writeConfig(id, file, content);
+  });
+  handle('servers:applyPreset', (arg) => {
+    const { id, preset } = z.object({ id: serverIdSchema, preset: z.string().max(64) }).parse(arg);
+    return s.servers.applyPreset(id, preset);
+  });
+  handle('servers:sync', (arg) => {
+    const { id, force } = z.object({ id: serverIdSchema, force: z.boolean().default(false) }).parse(arg);
+    return s.servers.syncServer(id, force);
+  });
 
   handle('net:log', () => getNetLog());
   handle('net:clear', () => clearNetLog());

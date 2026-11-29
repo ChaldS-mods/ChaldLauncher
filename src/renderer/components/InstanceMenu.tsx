@@ -16,6 +16,11 @@ export function instanceMenuItems(inst: InstanceView, open: (d: InstanceDialog) 
   const toast = useStore.getState().toast;
   return [
     {
+      label: inst.pinned ? t('instances.unpin') : t('instances.pin'),
+      icon: 'pin',
+      onClick: () => void useStore.getState().togglePin(inst.id),
+    },
+    {
       label: t('instances.openFolder'),
       icon: 'folder',
       onClick: () => void call('instances:openFolder', { id: inst.id }).catch((e) => toast('error', errMsg(e))),
@@ -45,8 +50,14 @@ export function instanceMenuItems(inst: InstanceView, open: (d: InstanceDialog) 
       disabled: busy || inst.mcVersion === '?', // '?' = instance.json is unreadable
     },
     {
-      label: t('action.install'),
+      label: t('instances.repair'),
       icon: 'wrench',
+      onClick: () => useStore.getState().openRepair(inst.id),
+      disabled: busy,
+    },
+    {
+      label: t('action.install'),
+      icon: 'download',
       onClick: () => void useStore.getState().install(inst.id),
       disabled: busy || (!inst.installed && inst.state !== 'broken'),
     },

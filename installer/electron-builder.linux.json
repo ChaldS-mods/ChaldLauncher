@@ -1,0 +1,15 @@
+{
+  "appId": "studio.chald.installer",
+  "productName": "ChaldLauncher Setup",
+  "directories": { "output": "release/linux" },
+  "files": ["dist/**/*", "package.json"],
+  "extraResources": [{ "from": "payload", "to": "." }],
+  "compression": "normal",
+  "linux": {
+    "target": [{ "target": "AppImage", "arch": ["x64"] }],
+    "category": "Game",
+    "synopsis": "Установщик ChaldLauncher",
+    "artifactName": "ChaldLauncher-Installer-${version}-${arch}.AppImage",
+    "icon": "build/icon.png"
+  }
+}

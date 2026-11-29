@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.MojangGames = exports.findStoreLauncher = exports.findBedrock = exports.APPX_SCRIPT = void 0;
 exports.parseAppx = parseAppx;
 exports.launcherExeCandidates = launcherExeCandidates;
+exports.linuxBedrockCandidates = linuxBedrockCandidates;
 const path = __importStar(require("node:path"));
 const mojang_1 = require("../shared/mojang");
 const errors_1 = require("./errors");
@@ -50,6 +51,9 @@ $list = @(Get-AppxPackage | Where-Object { $_.Name -match 'Minecraft|4297127D64E
 ConvertTo-Json -InputObject $list -Compress
 `;
 const SAFE_PART = /^[A-Za-z0-9._-]{1,128}$/;
+const FLATPAK_APP = 'io.mrarm.mcpelauncher';
+const FLATHUB_REPO = 'https://dl.flathub.org/repo/flathub.flatpakrepo';
+const BEDROCK_LINUX_INFO = 'https://minecraft-linux.github.io';
 function parseAppx(stdout) {
     const text = stdout.trim().replace(/^\uFEFF/, '');
     if (!text)
@@ -82,8 +86,22 @@ function launcherExeCandidates(env) {
     const roots = [env['ProgramFiles(x86)'], env['ProgramFiles']].filter((x) => !!x);
     return roots.map((r) => path.win32.join(r, 'Minecraft Launcher', 'MinecraftLauncher.exe'));
 }
+function linuxBedrockCandidates(env) {
+    const out = [];
+    const pathEnv = env.PATH ?? '';
+    for (const dir of pathEnv.split(':')) {
+        if (!dir || !path.posix.isAbsolute(dir))
+            continue;
+        out.push({ probe: path.posix.join(dir, 'mcpelauncher-ui-qt'), cmd: 'mcpelauncher-ui-qt', args: [] });
+    }
+    out.push({ probe: `/var/lib/flatpak/app/${FLATPAK_APP}`, cmd: 'flatpak', args: ['run', FLATPAK_APP] });
+    if (env.HOME)
+        out.push({ probe: path.posix.join(env.HOME, `.local/share/flatpak/app/${FLATPAK_APP}`), cmd: 'flatpak', args: ['run', FLATPAK_APP] });
+    return out;
+}
 class MojangGames {
     d;
+    installing = false;
     constructor(d) {
         this.d = d;
     }
@@ -108,13 +126,32 @@ class MojangGames {
             launcher = { kind: 'store', aumid: `${store.family}!${store.appId}` };
         return { bedrock, launcher };
     }
+    async linuxBedrock() {
+        for (const c of linuxBedrockCandidates(this.d.env)) {
+            if (await this.d.exists(c.probe).catch(() => false))
+                return c;
+        }
+        return null;
+    }
     async status() {
+        if (this.d.platform === 'linux') {
+            const found = await this.linuxBedrock();
+            return {
+                supported: true,
+                os: 'linux',
+                quickServer: false,
+                launcherFound: false,
+                games: [{ id: 'bedrock', via: 'direct', state: found ? 'ready' : 'missing' }],
+            };
+        }
         if (this.d.platform !== 'win32') {
-            return { supported: false, launcherFound: false, games: [] };
+            return { supported: false, os: 'other', quickServer: false, launcherFound: false, games: [] };
         }
         const { bedrock, launcher } = await this.scan();
         return {
             supported: true,
+            os: 'windows',
+            quickServer: true,
             launcherFound: launcher !== null,
             games: [
                 { id: 'bedrock', via: 'direct', state: bedrock ? 'ready' : 'missing' },
@@ -124,6 +161,15 @@ class MojangGames {
         };
     }
     async launch(game, server) {
+        if (this.d.platform === 'linux') {
+            if (game !== 'bedrock')
+                throw new errors_1.AppError('MOJANG_UNSUPPORTED', 'Эти игры запускаются только в Windows.');
+            const found = await this.linuxBedrock();
+            if (!found)
+                throw new errors_1.AppError('MOJANG_NOT_FOUND', 'Minecraft Bedrock не найден на этом компьютере.');
+            this.d.spawnDetached(found.cmd, found.args);
+            return;
+        }
         this.requireWindows();
         if (game === 'bedrock') {
             const { bedrock } = await this.scan();
@@ -149,8 +195,45 @@ class MojangGames {
             this.d.spawnDetached('explorer.exe', [`shell:AppsFolder\\${launcher.aumid}`]);
     }
     async openStore(game) {
+        if (this.d.platform === 'linux') {
+            if (game !== 'bedrock')
+                throw new errors_1.AppError('MOJANG_UNSUPPORTED', 'Эти игры запускаются только в Windows.');
+            await this.d.openUri(BEDROCK_LINUX_INFO);
+            return;
+        }
         this.requireWindows();
         await this.d.openUri((0, mojang_1.storeUri)(game === 'bedrock' ? 'bedrock' : 'launcher'));
+    }
+    async install(game) {
+        if (this.d.platform !== 'linux' || game !== 'bedrock') {
+            throw new errors_1.AppError('MOJANG_UNSUPPORTED', 'Эти игры запускаются только в Windows.');
+        }
+        if (await this.linuxBedrock())
+            return;
+        if (this.installing)
+            throw new errors_1.AppError('MOJANG_BUSY', 'Установка уже выполняется.');
+        this.installing = true;
+        try {
+            try {
+                await this.d.run('flatpak', ['--version']);
+            }
+            catch {
+                throw new errors_1.AppError('MOJANG_NO_FLATPAK', 'Flatpak не найден. Установи Flatpak и повтори попытку.');
+            }
+            try {
+                await this.d.run('flatpak', ['remote-add', '--user', '--if-not-exists', 'flathub', FLATHUB_REPO]);
+                await this.d.run('flatpak', ['install', '--user', '--noninteractive', '-y', 'flathub', FLATPAK_APP]);
+            }
+            catch (e) {
+                throw new errors_1.AppError('MOJANG_INSTALL_FAILED', e instanceof Error ? e.message : String(e));
+            }
+            if (!(await this.linuxBedrock())) {
+                throw new errors_1.AppError('MOJANG_INSTALL_FAILED', 'Установка завершилась, но игра не найдена.');
+            }
+        }
+        finally {
+            this.installing = false;
+        }
     }
     requireWindows() {
         if (this.d.platform !== 'win32')

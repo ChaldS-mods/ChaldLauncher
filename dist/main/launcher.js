@@ -35,16 +35,28 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GameManager = void 0;
 const node_child_process_1 = require("node:child_process");
+const promises_1 = require("node:fs/promises");
 const path = __importStar(require("node:path"));
 const errors_1 = require("./errors");
+const elyBy_1 = require("./elyBy");
 const installer_1 = require("./installer");
+const legacyAssets_1 = require("./legacyAssets");
 const java_1 = require("./java");
 const launchArgs_1 = require("./launchArgs");
 const memory_1 = require("./memory");
 const memory_2 = require("../shared/memory");
+const storage_1 = require("./storage");
 const versionJson_1 = require("./versionJson");
 const versions_1 = require("./versions");
 const MAX_LOG_LINES = 5000;
+/** Pre-1.7 clients resolve their resources by name from `assets/virtual/<index>`. */
+async function resolveGameAssetsDir(dirs, version) {
+    const indexId = version.assetIndex?.id ?? version.assets;
+    if (!indexId)
+        return undefined;
+    const index = await (0, storage_1.readJson)(path.join(dirs.assets, 'indexes', `${indexId}.json`)).catch(() => null);
+    return index && (0, legacyAssets_1.isVirtualAssetIndex)(index) ? (0, legacyAssets_1.virtualAssetsDir)(dirs.assets, indexId) : undefined;
+}
 class GameManager {
     d;
     procs = new Map();
@@ -62,6 +74,34 @@ class GameManager {
     }
     getLogs(id) {
         return (this.logs.get(id) ?? []).slice();
+    }
+    /** Crash report + latest.log tail — stdout alone rarely contains the real mod error. */
+    async getCrashLogs(id) {
+        try {
+            const gameDir = await this.d.instances.gameDir(id);
+            const tail = (text) => text.split(/\r?\n/).filter((line) => line.trim()).slice(-160);
+            const out = [];
+            const folder = path.join(gameDir, 'crash-reports');
+            const reports = await (0, promises_1.readdir)(folder).catch(() => []);
+            const dated = await Promise.all(reports.filter((name) => name.toLowerCase().endsWith('.txt')).map(async (name) => {
+                const file = path.join(folder, name);
+                try {
+                    return { file, mtime: (await (0, promises_1.stat)(file)).mtimeMs };
+                }
+                catch {
+                    return null;
+                }
+            }));
+            const newest = dated.filter((v) => !!v)
+                .sort((a, b) => b.mtime - a.mtime)[0];
+            if (newest)
+                out.push(...tail(await (0, promises_1.readFile)(newest.file, 'utf8')));
+            out.push(...tail(await (0, promises_1.readFile)(path.join(gameDir, 'logs', 'latest.log'), 'utf8').catch(() => '')));
+            return out;
+        }
+        catch {
+            return [];
+        }
     }
     pushLog(id, line) {
         const buf = this.logs.get(id) ?? [];
@@ -123,6 +163,12 @@ class GameManager {
         const nativesDir = path.join(instDir, '.natives');
         this.progress(id, 'Подготовка библиотек…', null);
         await (0, installer_1.extractNatives)((0, versionJson_1.resolveLibraries)(version, { platform, features: {} }), dirs.libraries, nativesDir);
+        let javaAgent;
+        // authlib-injector is only used by the dedicated Ely.by account mode.
+        if (settings.accountMode === 'elyby') {
+            this.progress(id, 'Подготовка authlib-injector (Ely.by)…', null);
+            javaAgent = (0, elyBy_1.injectorAgent)(await (0, elyBy_1.ensureInjectorJar)(dirs.runtime));
+        }
         const s = meta.settings;
         const width = s.width ?? settings.width;
         const height = s.height ?? settings.height;
@@ -142,10 +188,13 @@ class GameManager {
             minMb = maxMb; // the minimum came from the global/auto value and the instance lowered the maximum under it
         }
         const cmd = (0, launchArgs_1.buildLaunchCommand)({
-            version, platform, javaPath, gameDir, assetsDir: dirs.assets, librariesDir: dirs.libraries, nativesDir,
+            version, platform, javaPath, gameDir, assetsDir: dirs.assets,
+            gameAssetsDir: await resolveGameAssetsDir(dirs, version),
+            librariesDir: dirs.libraries, nativesDir,
             clientJar: (0, versions_1.versionPaths)(dirs.versions, version.inheritsFrom ?? version.id).jar,
             auth, memoryMinMb: minMb, memoryMaxMb: maxMb,
             extraJvmArgs: [...(0, launchArgs_1.splitArgs)(settings.jvmArgs), ...(0, launchArgs_1.splitArgs)(s.jvmArgs)],
+            javaAgent,
             resolution: { width, height }, fullscreen,
             launcherName: 'ChaldLauncher', launcherVersion: this.d.launcherVersion,
             // Forge/NeoForge put `${version_name}.jar` into -DignoreList: it must be the vanilla jar name, or the client is loaded twice.
@@ -157,6 +206,8 @@ class GameManager {
             this.d.onNotice?.({ instanceId: id, kind: 'offline-fallback', name: auth.name });
         }
         this.pushLog(id, `[launcher] ${(0, launchArgs_1.redact)([cmd.command, ...cmd.args].join(' '), cmd.secrets)}`);
+        if (javaAgent)
+            this.pushLog(id, '[launcher] Ely.by: authlib-injector подключён (сервер авторизации и скинов Ely.by).');
         this.pushLog(id, `[launcher] память: ${minMb}–${maxMb} МБ (${auto ? 'подобрана автоматически' : s.memoryMinMb != null && s.memoryMaxMb != null ? 'свои настройки инстанса' : 'из настроек'}), ОЗУ компьютера: ${totalMb} МБ`);
         const warn = (0, memory_2.memoryWarning)(maxMb, totalMb);
         if (warn === 'exceeds-ram')

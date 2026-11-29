@@ -1,7 +1,7 @@
 {
   "name": "chald-launcher",
   "productName": "ChaldLauncher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Minecraft Launcher by Chald Studio",
   "author": "Chald Studio",
   "license": "UNLICENSED",
@@ -19,10 +19,18 @@
     "dist": "npm run build && electron-builder",
     "dist:dir": "npm run build && electron-builder --dir --win --x64",
     "installer": "npm run dist:dir && npm --prefix installer install && npm --prefix installer run dist",
-    "dist:linux": "npm run build && electron-builder --linux --x64 --publish never"
+    "installer:linux": "npm run build:tauri && npm --prefix installer install && npm --prefix installer run dist:linux",
+    "dist:linux": "npm run build && electron-builder --linux --x64 --publish never",
+    "dev:web": "vite",
+    "build:web": "vite build",
+    "dev:tauri": "tauri dev",
+    "build:tauri": "tauri build",
+    "update:supporters": "node scripts/update-supporters.mjs",
+    "sources": "node scripts/pack-sources.mjs"
   },
   "dependencies": {
     "@fontsource/rubik": "^5.3.0",
+    "@tauri-apps/api": "^2.12.4",
     "adm-zip": "^0.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -33,6 +41,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4",
     "@types/adm-zip": "^0.5.8",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",

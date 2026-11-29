@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LOADERS = void 0;
+exports.isModdedServerCore = exports.SERVER_CORES = exports.LOADERS = void 0;
 exports.isLicensedUuid = isLicensedUuid;
 exports.mcHeadUrl = mcHeadUrl;
 exports.LOADERS = [
@@ -10,6 +10,25 @@ exports.LOADERS = [
     { id: 'forge', label: 'Forge', implemented: true },
     { id: 'neoforge', label: 'NeoForge', implemented: true },
 ];
+/** Cores offered in the server creation dialog. Modded cores also reuse the instance's mods. */
+exports.SERVER_CORES = [
+    { id: 'vanilla', label: 'Vanilla', modded: false },
+    { id: 'paper', label: 'Paper', modded: false },
+    { id: 'folia', label: 'Folia', modded: false },
+    { id: 'purpur', label: 'Purpur', modded: false },
+    { id: 'leaf', label: 'Leaf', modded: false },
+    { id: 'spigot', label: 'Spigot (BuildTools)', modded: false },
+    { id: 'fabric', label: 'Fabric', modded: true },
+    { id: 'forge', label: 'Forge', modded: true },
+    { id: 'neoforge', label: 'NeoForge', modded: true },
+    { id: 'quilt', label: 'Quilt', modded: true },
+    { id: 'mohist', label: 'Mohist', modded: true },
+    { id: 'magma', label: 'Magma', modded: true },
+    { id: 'waterfall', label: 'Waterfall (proxy)', modded: false },
+    { id: 'velocity', label: 'Velocity (proxy)', modded: false },
+];
+const isModdedServerCore = (core) => exports.SERVER_CORES.some((c) => c.id === core && c.modded);
+exports.isModdedServerCore = isModdedServerCore;
 /**
  * Microsoft (online-mode) UUIDs are random v4; offline-mode names get a v3 UUID from
  * `OfflinePlayer:<name>`. Used to decide whether mc-heads / skin services will return a real skin.

@@ -1,11 +1,14 @@
 import type { UpdateInfo } from '../../shared/types';
 import { call } from '../api';
 import { useI18n } from '../i18n';
+import { usePlugins } from '../plugins';
 import { activeOp, useStore, type Page } from '../store';
 import { stateText } from '../util';
 import { DiscordButton } from './Discord';
+import { DownloadDetails } from './DownloadDetails';
 import { Icon } from './Icon';
 import { LogoMark } from './Logo';
+import { SupportButton } from './Support';
 import { ProgressBar } from './ui';
 
 export function TitleBar() {
@@ -59,12 +62,17 @@ export function TitleBar() {
 export const NAV_PAGES: { page: Page; labelKey: string; icon: string }[] = [
   { page: 'home', labelKey: 'nav.home', icon: 'home' },
   { page: 'instances', labelKey: 'nav.instances', icon: 'cube' },
+  { page: 'servers', labelKey: 'nav.servers', icon: 'globe' },
   { page: 'versions', labelKey: 'nav.versions', icon: 'layers' },
   { page: 'mods', labelKey: 'nav.mods', icon: 'puzzle' },
   { page: 'resourcepacks', labelKey: 'nav.resourcepacks', icon: 'image' },
   { page: 'wardrobe', labelKey: 'nav.wardrobe', icon: 'shirt' },
   { page: 'friends', labelKey: 'nav.friends', icon: 'user' },
+  { page: 'ai', labelKey: 'nav.ai', icon: 'send' },
+  { page: 'studio', labelKey: 'nav.studio', icon: 'wrench' },
+  { page: 'plugins', labelKey: 'nav.plugins', icon: 'puzzle' },
   { page: 'modrinth', labelKey: 'nav.modrinth', icon: 'download' },
+  { page: 'improvements', labelKey: 'nav.improvements', icon: 'bolt' },
   { page: 'console', labelKey: 'nav.console', icon: 'terminal' },
   { page: 'mojang', labelKey: 'nav.mojang', icon: 'play' },
   { page: 'settings', labelKey: 'nav.settings', icon: 'gear' },
@@ -89,6 +97,11 @@ export function Sidebar() {
   const go = useStore((s) => s.go);
   const info = useStore((s) => s.info);
   const hidden = useStore((s) => s.settings?.hiddenPages) ?? [];
+  const developerMode = useStore((s) => s.settings?.developerMode);
+  const pluginPageId = useStore((s) => s.pluginPageId);
+  const goPluginPage = useStore((s) => s.goPluginPage);
+  const { plugins } = usePlugins();
+  const pluginPages = plugins.flatMap((p) => p.pages);
   const update = useStore((s) => s.update);
   const checkUpdate = useStore((s) => s.checkUpdate);
   const downloadUpdate = useStore((s) => s.downloadUpdate);
@@ -103,14 +116,26 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <nav>
-        {NAV_PAGES.filter((n) => n.page === 'settings' || !hidden.includes(n.page)).map((n) => (
-          <button key={n.page} className={`nav${page === n.page ? ' is-active' : ''}`} onClick={() => go(n.page)}>
+        {NAV_PAGES.filter((n) =>
+          (n.page === 'settings' || !hidden.includes(n.page))
+          && ((n.page !== 'studio' && n.page !== 'plugins') || developerMode === true)
+        ).map((n) => (
+          <button key={n.page} className={`nav${page === n.page && !pluginPageId ? ' is-active' : ''}`} onClick={() => go(n.page)}>
             <Icon name={n.icon} size={20} /> {t(n.labelKey)}
           </button>
         ))}
+        {developerMode === true && pluginPages.map((view) => {
+          const key = `plugin:${view.pluginId ?? ''}:${view.id}`;
+          return (
+            <button key={key} className={`nav${pluginPageId === key ? ' is-active' : ''}`} onClick={() => goPluginPage(key)} title={view.title}>
+              <Icon name={view.icon} size={20} /> {view.title}
+            </button>
+          );
+        })}
       </nav>
       <div className="sidebar__bottom">
         <DiscordButton block />
+        <SupportButton block />
         <button className={`update${update?.downloaded ? ' update--ready' : ''}`} onClick={onUpdate} disabled={ub.action === 'none'}>
           <Icon name={ub.icon} size={20} />
           <span>
@@ -131,10 +156,15 @@ export function StatusBar() {
   const sel = useStore((s) => s.selected());
   const ops = useStore((s) => s.ops);
   const go = useStore((s) => s.go);
+  const opFiles = useStore((s) => s.opFiles);
+  const openDetails = useStore((s) => s.openDetails);
   const { t } = useI18n();
   const op = activeOp(ops);
+  // the button exists only while there is per-file data to show (not for launches or metadata steps)
+  const hasDetails = !!op && !!opFiles[op.opId];
   const failed = Object.values(ops).find((o) => o.status === 'error');
   return (
+    <>
     <footer className="statusbar">
       <button className="statusbar__ver" onClick={() => go('instances')}>
         <span className="statusbar__chip"><Icon name="cube" size={16} /></span>
@@ -149,6 +179,11 @@ export function StatusBar() {
             <span className="statusbar__op" title={op.label}>{op.label}</span>
             <ProgressBar fraction={op.fraction} />
             {op.fraction !== null && <span className="statusbar__pct">{Math.round(op.fraction * 100)}%</span>}
+            {hasDetails && (
+              <button className="statusbar__more" onClick={() => openDetails(op.opId)}>
+                {t('download.more')}
+              </button>
+            )}
           </>
         ) : failed ? (
           <span className="statusbar__op is-error" title={failed.message ?? ''}>{failed.label}</span>
@@ -158,6 +193,8 @@ export function StatusBar() {
         <Icon name="shield" size={16} /> {t('console.hosts')}
       </button>
     </footer>
+    <DownloadDetails />
+    </>
   );
 }
 

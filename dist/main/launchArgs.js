@@ -116,7 +116,7 @@ function buildLaunchCommand(i) {
         version_type: v.type ?? 'release',
         game_directory: i.gameDir,
         assets_root: i.assetsDir,
-        game_assets: i.assetsDir,
+        game_assets: i.gameAssetsDir ?? i.assetsDir,
         assets_index_name: v.assets ?? v.assetIndex?.id ?? '',
         natives_directory: i.nativesDir,
         library_directory: i.librariesDir,
@@ -147,6 +147,7 @@ function buildLaunchCommand(i) {
     if (i.fullscreen)
         game.push('--fullscreen');
     const args = [
+        ...(i.javaAgent ? [i.javaAgent] : []),
         `-Xms${i.memoryMinMb}M`,
         `-Xmx${i.memoryMaxMb}M`,
         ...jvm.map((a) => substitute(a, vars)),

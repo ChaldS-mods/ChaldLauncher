@@ -4,7 +4,7 @@ import type { ContentEntry } from '../../shared/types';
 import { call, errMsg } from '../api';
 import { ArchiveDialog } from '../components/ArchiveDialog';
 import { Icon } from '../components/Icon';
-import { ConfirmModal, Empty, Skeleton, Switch } from '../components/ui';
+import { ConfirmModal, Empty, Skeleton, Switch, Select } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
 import { formatSize } from '../util';
@@ -150,13 +150,19 @@ export function ContentPage({ kind }: { kind: 'mods' | 'resourcepacks' }) {
             <p>{inst.name}</p>
           </div>
         </div>
-        <select className="input input--auto" aria-label={t('instances.title')} value={inst.id} onChange={(e) => select(e.target.value)}>
+        <Select className="input input--auto" aria-label={t('instances.title')} value={inst.id} onChange={(e) => select(e.target.value)}>
           {instances.map((i) => (
             <option key={i.id} value={i.id}>
               {i.name}
             </option>
           ))}
-        </select>
+        </Select>
+        <button
+          className="btn"
+          onClick={() => void call('content:openFolder', { id: inst.id, kind }).catch((e) => toast('error', errMsg(e)))}
+        >
+          <Icon name="folder" size={18} /> {t('instances.openFolder')}
+        </button>
         <button
           className="btn"
           onClick={() => useStore.getState().go('modrinth', { modrinthType: isMods ? 'mod' : 'resourcepack' })}

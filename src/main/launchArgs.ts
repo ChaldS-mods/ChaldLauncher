@@ -6,8 +6,8 @@ export interface LaunchAuth {
   name: string;
   uuid: string;
   accessToken: string;
-  /** 'msa' for Microsoft accounts, 'legacy' for offline */
-  userType?: 'msa' | 'legacy';
+  /** 'msa' for Microsoft, 'mojang' for Ely.by/Yggdrasil, 'legacy' for offline */
+  userType?: 'msa' | 'mojang' | 'legacy';
   /** the licence servers were unreachable: offline launch under the licensed name and UUID */
   offlineFallback?: boolean;
 }
@@ -18,6 +18,8 @@ export interface LaunchInput {
   javaPath: string;
   gameDir: string;
   assetsDir: string;
+  /** For pre-1.7 clients: `assets/virtual/<index>`; defaults to `assetsDir`. */
+  gameAssetsDir?: string;
   librariesDir: string;
   nativesDir: string;
   clientJar: string;
@@ -25,6 +27,8 @@ export interface LaunchInput {
   memoryMinMb: number;
   memoryMaxMb: number;
   extraJvmArgs: string[];
+  /** A `-javaagent:…` argument placed before all other JVM options (authlib-injector). */
+  javaAgent?: string;
   resolution: { width: number; height: number } | null;
   fullscreen: boolean;
   launcherName: string;
@@ -110,7 +114,7 @@ export function buildLaunchCommand(i: LaunchInput): LaunchCommand {
     version_type: v.type ?? 'release',
     game_directory: i.gameDir,
     assets_root: i.assetsDir,
-    game_assets: i.assetsDir,
+    game_assets: i.gameAssetsDir ?? i.assetsDir,
     assets_index_name: v.assets ?? v.assetIndex?.id ?? '',
     natives_directory: i.nativesDir,
     library_directory: i.librariesDir,
@@ -138,6 +142,7 @@ export function buildLaunchCommand(i: LaunchInput): LaunchCommand {
   if (i.fullscreen) game.push('--fullscreen');
 
   const args = [
+    ...(i.javaAgent ? [i.javaAgent] : []),
     `-Xms${i.memoryMinMb}M`,
     `-Xmx${i.memoryMaxMb}M`,
     ...jvm.map((a) => substitute(a, vars)),

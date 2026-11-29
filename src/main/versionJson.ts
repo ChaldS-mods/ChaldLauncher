@@ -33,7 +33,7 @@ export interface VersionJson {
   libraries: LibraryEntry[];
   assetIndex?: { id: string; url: string; sha1: string; size: number; totalSize?: number };
   assets?: string;
-  downloads?: { client?: Artifact };
+  downloads?: { client?: Artifact; server?: Artifact };
   javaVersion?: { majorVersion: number; component?: string };
 }
 

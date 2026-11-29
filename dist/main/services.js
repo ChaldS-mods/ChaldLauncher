@@ -44,6 +44,8 @@ const config_1 = require("./config");
 const presence_1 = require("./presence");
 const errors_1 = require("./errors");
 const launcher_1 = require("./launcher");
+const serverHost_1 = require("./serverHost");
+const serverStore_1 = require("./serverStore");
 const instances_1 = require("./instances");
 const installer_1 = require("./installer");
 const download_1 = require("./download");
@@ -72,6 +74,7 @@ class Services {
     instances;
     auth;
     games;
+    servers;
     wardrobe;
     friends;
     friendsLegacyFlag;
@@ -84,6 +87,8 @@ class Services {
     lastOps = new Map();
     /** .chaldlauncher files the user picked and we validated, waiting for the confirmation click */
     pendingPacks = new Map();
+    /** local .mrpack files the user picked and we validated, waiting for the confirmation click */
+    pendingMrpacks = new Map();
     /** instances found in other launchers, by the token the UI got (paths never leave the main process) */
     pendingImports = new Map();
     /** Sync copy of settings for places that cannot await (window close handler). */
@@ -113,10 +118,12 @@ class Services {
                 ...(patch.mode ? { accountMode: patch.mode } : {}),
                 ...(patch.offlineName !== undefined ? { offlineName: patch.offlineName } : {}),
             });
-        }, (c) => o.emit('auth:deviceCode', c), o.openExternal, (s) => o.emit('auth:changed', s));
+        }, (c) => o.emit('auth:deviceCode', c), o.openExternal, (s) => o.emit('auth:changed', s), path.join(o.dataDir, 'auth-ely.bin'));
         this.wardrobe = new wardrobe_1.WardrobeService(path.join(o.dataDir, 'wardrobe'), {
             getToken: async () => {
                 const st = await this.auth.state();
+                if (st.mode === 'elyby')
+                    throw new errors_1.AppError('WARDROBE_NEEDS_MS', 'Скин аккаунта Ely.by меняется на сайте ely.by/skins; гардероб лаунчера работает с аккаунтом Microsoft.');
                 if (st.mode !== 'microsoft' || !st.loggedIn)
                     throw new errors_1.AppError('WARDROBE_NEEDS_MS', 'Скин на аккаунте можно менять только после входа через Microsoft (офлайн-режим скин не поддерживает).');
                 return (await this.auth.getLaunchAuth()).accessToken;
@@ -174,6 +181,15 @@ class Services {
             },
             onLog: (e) => o.emit('game:log', e),
             onNotice: (e) => o.emit('game:notice', e),
+        });
+        this.servers = new serverHost_1.ServerHostService({
+            dirs: this.dirs,
+            instances: this.instances,
+            catalog: this.catalog,
+            store: new serverStore_1.ServerStore(path.join(o.dataDir, 'servers.json')),
+            getSettings: () => this.settings.get(),
+            ensureJava: (configured, required, report, signal) => this.games.ensureJava(configured, required, report, signal),
+            emit: (channel, payload) => this.o.emit(channel, payload),
         });
     }
     get appVersion() {
@@ -600,7 +616,7 @@ class Services {
                 const gameDir = await this.instances.gameDir(inst.id);
                 await (0, modrinth_1.downloadPackFiles)((0, chaldpack_1.packToPlan)(m), gameDir, (l, f) => emit(l, f * 0.85), ac.signal);
                 emit('Копирую файлы из архива…', 0.9);
-                await (0, modrinth_1.extractOverrides)(file, gameDir, ac.signal);
+                await (0, modrinth_1.extractOverrides)(file, gameDir, ac.signal, null);
                 await (0, storage_1.writeJsonAtomic)(path.join(gameDir, '.chald-modrinth.json'), (0, chaldpack_1.installedIndexFor)(m));
                 const cfIdx = (0, chaldpack_1.cfInstalledIndexFor)(m);
                 if (Object.keys(cfIdx.projects).length) {
@@ -619,6 +635,82 @@ class Services {
                     emit('Импорт отменён', null, 'cancelled');
                 else
                     emit(`Не удалось импортировать «${manifest.name}»`, null, 'error', e instanceof Error ? e.message : String(e));
+            }
+        })();
+    }
+    /** Validates a picked local .mrpack and remembers it under a token; nothing is written yet. */
+    inspectMrpack(file) {
+        const index = (0, modrinth_1.readMrpackIndex)(file);
+        const plan = (0, modrinth_1.planPack)(index);
+        const zip = new adm_zip_1.default(file);
+        let overrideFiles = 0;
+        let overrideBytes = 0;
+        for (const e of zip.getEntries()) {
+            if (e.isDirectory)
+                continue;
+            if (!e.entryName.startsWith('overrides/') && !e.entryName.startsWith('client-overrides/'))
+                continue;
+            overrideFiles++;
+            overrideBytes += e.header.size;
+        }
+        if (this.pendingMrpacks.size >= 5)
+            this.pendingMrpacks.delete(this.pendingMrpacks.keys().next().value);
+        const token = (0, node_crypto_1.randomBytes)(8).toString('hex');
+        this.pendingMrpacks.set(token, file);
+        return {
+            token,
+            summary: {
+                name: plan.name,
+                description: (index.summary ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
+                mcVersion: plan.mcVersion,
+                loader: plan.loader,
+                downloads: plan.files.length,
+                overrideFiles,
+                overrideBytes,
+            },
+        };
+    }
+    /** Creates an instance from a confirmed local .mrpack, downloads its files and installs Minecraft. */
+    startMrpack(token) {
+        const file = this.pendingMrpacks.get(token);
+        if (!file)
+            throw new errors_1.AppError('PACK_EXPIRED', 'Файл нужно выбрать заново');
+        this.pendingMrpacks.delete(token);
+        const key = `mrpack:${token}`;
+        const ac = new AbortController();
+        this.packs.set(key, ac);
+        const opId = `modpack:${key}`;
+        let instanceId = null;
+        const emit = (label, fraction, status = 'running', message = null) => this.o.emit('op:progress', { opId, kind: 'modpack', instanceId, label, fraction, status, message });
+        emit('Импорт сборки Modrinth…', null);
+        void (async () => {
+            try {
+                const index = (0, modrinth_1.readMrpackIndex)(file); // read again: the file may have changed since the preview
+                const plan = (0, modrinth_1.planPack)(index);
+                const coverColor = [...plan.name].reduce((a, c) => (a + c.charCodeAt(0)) % 8, 0);
+                const inst = await this.instances.create({
+                    name: plan.name, description: (index.summary ?? '').slice(0, 120), mcVersion: plan.mcVersion,
+                    loader: plan.loader, kind: 'custom', coverColor,
+                    settings: { javaPath: '', memoryMinMb: null, memoryMaxMb: null, jvmArgs: '', width: null, height: null, fullscreen: null },
+                }, this.ctx());
+                instanceId = inst.id;
+                const gameDir = await this.instances.gameDir(inst.id);
+                await (0, modrinth_1.downloadPackFiles)(plan, gameDir, (l, f) => emit(l, f * 0.9), ac.signal);
+                emit('Копирую настройки сборки…', 0.95);
+                await (0, modrinth_1.extractOverrides)(file, gameDir, ac.signal);
+                this.packs.delete(key);
+                emit(`Сборка «${plan.name}» добавлена. Устанавливаю Minecraft…`, 1, 'done');
+                this.startInstall(inst.id);
+            }
+            catch (e) {
+                this.packs.delete(key);
+                if (instanceId)
+                    await this.instances.remove(instanceId, true).catch(() => undefined);
+                instanceId = null;
+                if ((0, errors_1.isAbort)(e) || ac.signal.aborted)
+                    emit('Импорт сборки отменён', null, 'cancelled');
+                else
+                    emit('Не удалось импортировать сборку', null, 'error', e instanceof Error ? e.message : String(e));
             }
         })();
     }

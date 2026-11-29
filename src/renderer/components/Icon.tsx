@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   edit: 'M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4',
   chevron: 'M9 6l6 6-6 6',
   down: 'M6 9l6 6 6-6',
+  up: 'M6 15l6-6 6 6',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   alert: 'M12 4l9 16H3L12 4zM12 10v5M12 18h.01',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z',
@@ -36,7 +37,11 @@ const P: Record<string, string> = {
   overlay: 'M3 5h18v14H3zM14 9h4v6h-4zM6 9h5M6 12h5M6 15h3',
   send: 'M4 12l16-8-6 16-3-7-7-1zM11 13l9-9',
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9.5h.01',
+  bolt: 'M13 3L5 14h6l-1 7 8-11h-6l1-7z',
+  heart: 'M12 21S4 16.5 4 10.8A4.3 4.3 0 0112 8a4.3 4.3 0 018 2.8C20 16.5 12 21 12 21z',
   clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2',
+  pin: 'M9 3h6l-1 6 4 4v2h-5v6l-1 2-1-2v-6H6v-2l4-4-1-6z',
+  grip: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof P | string; size?: number }) {

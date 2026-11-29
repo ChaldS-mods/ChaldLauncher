@@ -4,6 +4,7 @@ import { call, errMsg } from '../api';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
 import { formatSize } from '../util';
+import { DownloadDetailsButton } from './DownloadDetailsButton';
 import { Icon } from './Icon';
 import { Modal, ProgressBar, Switch } from './ui';
 
@@ -92,6 +93,7 @@ export function ExportDialog({ inst, onClose }: { inst: InstanceView; onClose: (
                 {op?.fraction != null && <span className="muted">{Math.round(op.fraction * 100)}%</span>}
               </div>
               <ProgressBar fraction={op?.fraction ?? null} />
+              <DownloadDetailsButton opId={op?.opId} />
             </div>
           )}
           <div className="row" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>

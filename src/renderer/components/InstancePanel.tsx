@@ -3,6 +3,7 @@ import { recommendMemory } from '../../shared/memory';
 import { useI18n } from '../i18n';
 import { activeOp, useStore } from '../store';
 import { formatDate, formatPlayTime, kindLabel, loaderText, memoryText } from '../util';
+import { DownloadDetailsButton } from './DownloadDetailsButton';
 import { Icon } from './Icon';
 import { Cover, Menu, ProgressBar } from './ui';
 import { instanceMenuItems, type InstanceDialog } from './InstanceMenu';
@@ -35,6 +36,7 @@ function MainAction({ inst }: { inst: InstanceView }) {
           {op?.fraction != null && <strong>{Math.round(op.fraction * 100)}%</strong>}
         </div>
         <ProgressBar fraction={op?.fraction ?? null} />
+        <DownloadDetailsButton opId={op?.opId} />
         <button className="btn btn--block" onClick={() => void cancelInstall(inst.id)}>
           {t('action.cancelInstall')}
         </button>
@@ -72,8 +74,8 @@ function MainAction({ inst }: { inst: InstanceView }) {
         <p className="form-error" role="alert">
           <Icon name="alert" size={16} /> {inst.stateReason ?? t('state.broken')}
         </p>
-        <button className="btn btn--primary btn--lg" onClick={() => void install(inst.id)}>
-          <Icon name="wrench" size={20} /> {t('action.install')}
+        <button className="btn btn--primary btn--lg" onClick={() => useStore.getState().openRepair(inst.id)}>
+          <Icon name="wrench" size={20} /> {t('instances.repair')}
         </button>
       </div>
     );

@@ -3,7 +3,7 @@ import type { SkinVariant } from './skin';
 
 export type LoaderType = 'vanilla' | 'fabric' | 'quilt' | 'forge' | 'neoforge';
 export type InstanceKind = 'official' | 'modded' | 'custom';
-export type AccountMode = 'microsoft' | 'offline';
+export type AccountMode = 'microsoft' | 'offline' | 'elyby';
 export type InstanceState = 'ready' | 'not-installed' | 'installing' | 'broken';
 
 export const LOADERS: { id: LoaderType; label: string; implemented: boolean }[] = [
@@ -41,10 +41,16 @@ export interface InstanceMeta {
   coverColor: number;
   coverFile: string | null;
   settings: InstanceSettings;
+  /** set when the instance was created/filled by Chaldi from an AI mod plan */
+  source?: 'chaldi';
   /** set when the instance was imported from another launcher: «<launcher>:<source folder>» */
   importedFrom?: string;
   /** total time the game has run from this instance, in seconds */
   playTimeSec?: number;
+  /** pinned instances stay at the top of the instances menu */
+  pinned?: boolean;
+  /** manual position in the instances menu (lower = earlier); absent = sort by last played */
+  sortOrder?: number;
 }
 
 export interface InstanceView extends InstanceMeta {
@@ -61,6 +67,10 @@ export interface InstanceView extends InstanceMeta {
 export interface AppSettings {
   instancesDir: string;
   downloadsDir: string;
+  /** Number of files downloaded in parallel (1–32). Applies to versions, mods and modpacks. */
+  downloadThreads: number;
+  /** Reuse already downloaded files from the shared content cache. */
+  downloadCache: boolean;
   javaPath: string;
   memoryMinMb: number;
   memoryMaxMb: number;
@@ -95,14 +105,42 @@ export interface AppSettings {
   uiScale: number;
   /** corner style of cards and buttons */
   cornerStyle: 'sharp' | 'normal' | 'round';
+  /** spacing density: compact saves space, roomy gives more air */
+  density: 'compact' | 'normal' | 'roomy';
+  /** panel opacity in percent, 40..100 (works with or without a background picture) */
+  panelOpacity: number;
+  /** how bright/saturated the accent is, 30..100 (100 = as chosen) */
+  accentStrength: number;
   /** strength of the glow around active elements, 0..100 */
   glow: number;
+  /** independent text size in percent, 85..125 */
+  fontScale: number;
+  /** border line width in px, 0..3 */
+  borderWidth: number;
+  /** card/modal shadow depth, 0..100 */
+  elevation: number;
+  /** how controls react to the pointer */
+  hoverEffect: 'glow' | 'lift' | 'none';
+  /** look of the main call-to-action buttons */
+  buttonStyle: 'solid' | 'outline' | 'soft';
+  /** title bar surface */
+  titlebarStyle: 'gradient' | 'solid' | 'glass';
+  /** sidebar surface */
+  sidebarStyle: 'gradient' | 'solid' | 'transparent';
+  /** active page marker in the sidebar */
+  navHighlight: 'bar' | 'pill' | 'underline';
+  /** scrollbar thickness */
+  scrollbarStyle: 'thin' | 'normal' | 'hidden';
+  /** show the small tagline under the launcher wordmark */
+  showTagline: boolean;
   /** pixel font (ChaldPixel) or a plain readable one (Rubik) */
   fontMode: 'pixel' | 'clean';
   /** transitions and hover animations */
   animations: boolean;
   /** icons-only sidebar */
   compactSidebar: boolean;
+  /** width of the full sidebar in px, 180..320 (ignored while compactSidebar is on) */
+  sidebarWidth: number;
   /** sidebar pages the user switched off («settings» can never be hidden) */
   hiddenPages: string[];
   sidebarSide: 'left' | 'right';
@@ -111,6 +149,32 @@ export interface AppSettings {
   /** width of that panel in px */
   panelWidth: number;
   showStatusBar: boolean;
+  /** id of the custom background picture (stored in the renderer, IndexedDB); '' = none */
+  bgImage: string;
+  /** interface opacity over the picture, 10..100 % (100 = solid panels) */
+  bgOpacity: number;
+  /** darkening of the picture, 0..80 % */
+  bgDim: number;
+  /** blur of the picture itself, 0..40 px */
+  bgBlur: number;
+  /** frosted-glass blur behind panels, 0..30 px */
+  bgPanelBlur: number;
+  /** how the picture fills the window */
+  bgFit: 'cover' | 'contain' | 'stretch' | 'tile';
+  /** where the picture is anchored */
+  bgPosition: 'center' | 'top' | 'bottom' | 'left' | 'right';
+  /** picture color saturation, 0..200 % */
+  bgSaturation: number;
+  /** picture brightness, 50..150 % */
+  bgBrightness: number;
+  /** picture hue rotation, 0..360 degrees */
+  bgHue: number;
+  /** slow drift of the background picture */
+  bgMotion: boolean;
+  /** the user's own instructions for Chaldi, applied as launcher settings context; '' = none */
+  aiInstructions: string;
+  /** allow Chaldi to create launcher plugins with the create_launcher_plugin tool */
+  aiPluginWriting: boolean;
   /** user stylesheet, applied on top of the launcher's own */
   customCss: string;
   /** user HTML block at the top of the home page (sanitised before it is shown) */
@@ -124,13 +188,16 @@ export interface AppSettings {
   msClientId: string;
   accountMode: AccountMode;
   offlineName: string;
+  /** Run the game with authlib-injector pointed at Ely.by (skins/session servers). */
   lastInstanceId: string | null;
-  /** UI language: en | ru | kk | be */
-  language: 'en' | 'ru' | 'kk' | 'be';
+  /** UI language: see Locale in renderer/i18n/types.ts (12 supported locales) */
+  language: 'en' | 'ru' | 'kk' | 'be' | 'uk' | 'uz' | 'ky' | 'az' | 'tr' | 'de' | 'es' | 'fr';
   /** the first-run offer to import instances from other launchers was shown (or dismissed) */
   launcherImportSeen: boolean;
   /** Chald Friends server base URL (fixed to https://chaldserver.dynmap.xyz) */
   friendsServerUrl: string;
+  /** developer mode: shows the separate Chald Studio tab (mods, plugins, resource packs) */
+  developerMode: boolean;
 }
 
 
@@ -169,7 +236,7 @@ export interface ContentEntry {
   warning: string | null;
 }
 
-export type OpKind = 'install' | 'java' | 'launch' | 'modpack' | 'update' | 'export';
+export type OpKind = 'install' | 'java' | 'launch' | 'server' | 'modpack' | 'update' | 'export';
 export interface OpProgress {
   opId: string;
   kind: OpKind;
@@ -181,8 +248,55 @@ export interface OpProgress {
   message: string | null;
 }
 
+/** One file that is being downloaded right now (the «Подробнее» panel). */
+export interface OpFileEntry {
+  id: number;
+  /** file name on disk */
+  name: string;
+  /** what the file is for: «Библиотека …», «Ресурсы игры», «Мод сборки» … */
+  purpose: string;
+  /** bytes received */
+  done: number;
+  /** expected size, null when the server did not say */
+  total: number | null;
+  /** finished file kept in the list for a few seconds (including cache hits) */
+  complete?: boolean;
+  /** the file is being hashed/validated, not downloaded */
+  checking?: boolean;
+}
+
+/** Per-file progress of an operation; sent next to op:progress while files are downloading. */
+export interface OpFiles {
+  opId: string;
+  kind: OpKind;
+  instanceId: string | null;
+  /** `download` while fetching files, `check` while validating them */
+  phase?: 'download' | 'check';
+  checkDone?: number;
+  checkTotal?: number;
+  checkLeft?: number;
+  /** files processed at the same time in the current stage */
+  threads?: number;
+  filesDone: number;
+  filesTotal: number;
+  /** files still to download (includes files not started yet) */
+  filesLeft: number;
+  bytesDone: number;
+  /** 0 when the sizes are unknown */
+  bytesTotal: number;
+  /** average bytes per second over the whole operation */
+  speed: number;
+  /** overall estimate, null until enough data has been collected */
+  etaSeconds: number | null;
+  /** time since the operation started, seconds */
+  elapsedSeconds?: number;
+  active: OpFileEntry[];
+}
+
 export interface GameStatusEvent {
   instanceId: string;
+  /** persistent local server id; absent for the legacy ad-hoc `server:host` flow */
+  serverId?: string;
   status: 'running' | 'exited' | 'crashed';
   exitCode: number | null;
 }
@@ -197,7 +311,109 @@ export interface GameNoticeEvent {
 
 export interface GameLogEvent {
   instanceId: string;
+  /** persistent local server id; absent for the legacy ad-hoc `server:host` flow */
+  serverId?: string;
   line: string;
+}
+
+/** Server cores (jars) the launcher can prepare for a Minecraft version. */
+export type ServerCoreId =
+  | 'vanilla'
+  | 'paper'
+  | 'folia'
+  | 'purpur'
+  | 'leaf'
+  | 'fabric'
+  | 'forge'
+  | 'neoforge'
+  | 'quilt'
+  | 'mohist'
+  | 'magma'
+  | 'spigot'
+  | 'waterfall'
+  | 'velocity';
+
+/** Cores offered in the server creation dialog. Modded cores also reuse the instance's mods. */
+export const SERVER_CORES: { id: ServerCoreId; label: string; modded: boolean }[] = [
+  { id: 'vanilla', label: 'Vanilla', modded: false },
+  { id: 'paper', label: 'Paper', modded: false },
+  { id: 'folia', label: 'Folia', modded: false },
+  { id: 'purpur', label: 'Purpur', modded: false },
+  { id: 'leaf', label: 'Leaf', modded: false },
+  { id: 'spigot', label: 'Spigot (BuildTools)', modded: false },
+  { id: 'fabric', label: 'Fabric', modded: true },
+  { id: 'forge', label: 'Forge', modded: true },
+  { id: 'neoforge', label: 'NeoForge', modded: true },
+  { id: 'quilt', label: 'Quilt', modded: true },
+  { id: 'mohist', label: 'Mohist', modded: true },
+  { id: 'magma', label: 'Magma', modded: true },
+  { id: 'waterfall', label: 'Waterfall (proxy)', modded: false },
+  { id: 'velocity', label: 'Velocity (proxy)', modded: false },
+];
+
+export const isModdedServerCore = (core: ServerCoreId | undefined): boolean =>
+  SERVER_CORES.some((c) => c.id === core && c.modded);
+
+/** Persistent definition of a local server created from an instance's world. */
+export interface ServerConfig {
+  id: string;
+  name: string;
+  instanceId: string;
+  /** folder in the instance's `.minecraft/saves` */
+  world: string;
+  /** Minecraft version the server jar is prepared for; absent in old configs means the instance's version */
+  version?: string;
+  core: ServerCoreId;
+  port: number;
+  /** the server uses the very same world folder as the single-player game */
+  sharedWorld: boolean;
+  /** percent of the machine's total CPU budget (null = no cap) */
+  cpuLimit: number | null;
+  /** Java heap cap in MiB (null = follow the launcher's global memory setting) */
+  memoryLimitMb: number | null;
+  /** maximum size of the server directory in GiB; the server is stopped when exceeded (null = no cap) */
+  diskLimitGb: number | null;
+  createdAt: string;
+}
+
+/** Live resource usage sampled while a server is running. */
+export interface ServerStats {
+  serverId: string;
+  /** percent of ALL CPU cores combined (100 = one full core's worth is NOT implied) */
+  cpuPercent: number;
+  memoryMb: number;
+  diskBytes: number;
+  uptimeSec: number;
+  cpuLimit: number | null;
+  memoryLimitMb: number | null;
+  diskLimitBytes: number | null;
+  /** true when the launcher stopped the server because a limit was exceeded */
+  limitStopped?: boolean;
+}
+
+/** Runtime information about a prepared/started server. Older ad-hoc hosts have no server id. */
+export interface LocalServerInfo {
+  instanceId: string;
+  /** name of the folder in `saves` the server world comes from */
+  world: string;
+  /** Minecraft version the jar was prepared for */
+  version: string;
+  port: number;
+  /** prepared server directory */
+  path: string;
+  /** prepared server jar */
+  jar?: string;
+  /** persistent server id; absent for the legacy ad-hoc `server:host` flow */
+  serverId?: string;
+  name?: string;
+  core?: ServerCoreId;
+  sharedWorld?: boolean;
+  createdAt?: string;
+}
+
+export interface LocalServerStatus extends LocalServerInfo {
+  running: boolean;
+  exitCode: number | null;
 }
 
 export interface AuthState {

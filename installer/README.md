@@ -18,6 +18,8 @@ npm run installer
 упаковывает его в `installer/payload/payload.chpk` и собирает `installer/release/ChaldLauncher-Setup.exe`.
 
 Версия и название берутся из `package.json` лаунчера (`version`, `build.productName`, `build.appId`, `author`).
+Перед каждой сборкой `version:sync` копирует версию лаунчера в `installer/package.json` — от неё зависят имя артефакта
+и метаданные AppImage/exe (в том числе то, что показывает VirusTotal).
 
 Отдельные шаги:
 
@@ -29,6 +31,27 @@ npm run dev                         # открыть окно установщи
 npm test                            # тесты ядра (формат архива, установка, обновление, защита от плохих архивов)
 npm run dist                        # payload + electron-builder -> release/ChaldLauncher-Setup.exe
 ```
+
+## Linux: AppImage-установщик
+
+Такой же мастер, но внутри лежит готовый AppImage лаунчера:
+
+```
+npm run build:tauri                 # или сразу из корня: npm run installer:linux
+npm --prefix installer run payload:linux      # AppImage -> installer/payload/ + meta.json + icon.png
+npm --prefix installer run dist:linux         # -> installer/release/linux/ChaldLauncher-Installer-*.AppImage
+```
+
+Установщик ставит AppImage в `$XDG_DATA_HOME/ChaldLauncher` (по умолчанию `~/.local/share/ChaldLauncher`), создаёт
+`.desktop` на рабочем столе и в `$XDG_DATA_HOME/applications`, команду `chaldlauncher` в `~/.local/bin` и `uninstall.sh`.
+Папку от старого `install.sh` узнаёт по наличию `ChaldLauncher.AppImage` и заменяет. Тихий режим:
+
+```
+ChaldLauncher-Installer-*.AppImage --silent [--dir /absolute/path] [--no-desktop] [--no-start-menu]
+```
+
+`--no-start-menu` убирает команду `chaldlauncher`; журнал — `$TMPDIR/ChaldLauncher-Setup.log`.
+Имя установщика содержит `Installer`, поэтому автообновление лаунчера его не выбирает.
 
 ## Что делает установщик
 

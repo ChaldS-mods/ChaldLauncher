@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { AccountCape, AccountSkin, CapeListResult, SkinEntry, SkinImportResult } from '../shared/types';
 import { isSlimSkin, isValidSkinSize, type SkinVariant } from '../shared/skin';
 import { AppError } from './errors';
+import { fetchElySkin } from './elyBy';
 import { netRequest } from './net';
 import { decodePngRgba, readPngHeader } from './png';
 import { exists, readJson, writeJsonAtomic } from './storage';
@@ -185,6 +186,15 @@ export class WardrobeService {
       }
     }
     return { added, problems };
+  }
+
+  /** Imports the current skin of an Ely.by player by nickname (proxied Mojang skins work too). */
+  async importElyBy(nickname: string): Promise<SkinImportResult> {
+    const skin = await fetchElySkin(nickname);
+    const { entry, duplicate } = await this.addPng(skin.png, `Ely.by — ${nickname.trim()}`, skin.variant);
+    return duplicate
+      ? { added: [], problems: [`Такой скин уже есть в гардеробе («${entry.name}»)`] }
+      : { added: [entry], problems: [] };
   }
 
   async update(id: string, patch: { name?: string; variant?: SkinVariant }): Promise<SkinEntry> {

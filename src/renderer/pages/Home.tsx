@@ -1,3 +1,4 @@
+import { DownloadDetailsButton } from '../components/DownloadDetailsButton';
 import { Icon } from '../components/Icon';
 import { sanitizeHtml } from '../sanitize';
 import { Cover, Empty } from '../components/ui';
@@ -53,10 +54,13 @@ export function HomePage() {
               {selected.running ? t('status.running') : stateText(selected.state, t)}
             </p>
             {op && (
-              <p className="muted">
-                {op.label}
-                {op.fraction != null ? ` — ${Math.round(op.fraction * 100)}%` : ''}
-              </p>
+              <>
+                <p className="muted">
+                  {op.label}
+                  {op.fraction != null ? ` — ${Math.round(op.fraction * 100)}%` : ''}
+                </p>
+                <DownloadDetailsButton opId={op.opId} />
+              </>
             )}
             <div className="row">
               {selected.running ? (

@@ -1,3 +1,12 @@
 node_modules/
-release/
-*.zip
+
+src-tauri/target/
+src-tauri/gen/
+
+installer-rs/target/
+installer-rs/payload/payload.chpk
+installer-rs/payload-src/
+*-sources.zip
+
+# Local CloudTips credentials used by npm run update:supporters
+cloudtips.local.json

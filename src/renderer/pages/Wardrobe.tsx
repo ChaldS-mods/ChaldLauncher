@@ -6,7 +6,7 @@ import { CapePreview } from '../components/CapePreview';
 import { Icon } from '../components/Icon';
 import { SkinPreview } from '../components/SkinPreview';
 import { SkinViewer3D } from '../components/SkinViewer3D';
-import { ConfirmModal, Empty, Field, Skeleton } from '../components/ui';
+import { ConfirmModal, Empty, Field, Modal, Skeleton, Select } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
 
@@ -38,6 +38,9 @@ export function WardrobePage() {
   const [nameDraft, setNameDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [elyOpen, setElyOpen] = useState(false);
+  const [elyNick, setElyNick] = useState('');
+  const [elyErr, setElyErr] = useState<string | null>(null);
 
   // Capes (official, from account licenses)
   const [capes, setCapes] = useState<AccountCape[] | null>(null);
@@ -127,6 +130,21 @@ export function WardrobePage() {
     if (r.problems.length) toast('error', problemsText(r.problems));
   });
 
+  const importEly = () => run('elyBy', async () => {
+    const nick = elyNick.trim();
+    if (!nick) { setElyErr(t('wardrobe.elyByNickHint')); return; }
+    setElyErr(null);
+    const r = await call('wardrobe:importElyBy', { nickname: nick });
+    if (r.added.length) {
+      setSkins((list) => [...r.added, ...(list ?? [])]);
+      setSelectedId(r.added[0]!.id);
+      setElyOpen(false);
+      setElyNick('');
+      toast('ok', t('wardrobe.added'));
+    }
+    if (r.problems.length) toast('error', problemsText(r.problems));
+  });
+
   const saveCurrent = () => run('save', async () => {
     const r = await call('wardrobe:saveCurrent', { name: (auth?.name ?? 'skin').slice(0, 32) });
     if (r.added.length) {
@@ -191,6 +209,7 @@ export function WardrobePage() {
         <div className="page-head__title"><Icon name="shirt" size={40} /><div><h1>{t('wardrobe.title')}</h1><p>{t('wardrobe.subtitle')}</p></div></div>
         <div className="row row--wrap" style={{ marginLeft: 'auto' }}>
           {tab === 'skins' && online && <button className="btn" disabled={busy !== null} onClick={() => void saveCurrent()} title={t('wardrobe.saveCurrentHint')}><Icon name="download" size={16} /> {t('wardrobe.saveCurrent')}</button>}
+          {tab === 'skins' && <button className="btn" disabled={busy !== null} onClick={() => { setElyErr(null); setElyOpen(true); }}><Icon name="user" size={16} /> {t('wardrobe.importElyBy')}</button>}
           {tab === 'skins' && <button className="btn btn--primary" disabled={busy !== null} onClick={() => void addSkins()}><Icon name="plus" size={16} /> {t('wardrobe.add')}</button>}
           {tab === 'capes' && online && (
             <button className="btn" disabled={busy !== null} onClick={() => void loadCapes()}><Icon name="refresh" size={16} /> {t('action.refresh')}</button>
@@ -261,9 +280,9 @@ export function WardrobePage() {
                 <input className="input" value={nameDraft} maxLength={32} onChange={(e) => setNameDraft(e.target.value)} onBlur={() => void rename()} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget.blur())} />
               </Field>
               <Field label={t('wardrobe.model')} hint={t('wardrobe.slimHint')}>
-                <select className="input" value={selected.variant} onChange={(e) => void setVariant(e.target.value as SkinVariant)}>
+                <Select className="input" value={selected.variant} onChange={(e) => void setVariant(e.target.value as SkinVariant)}>
                   {(Object.keys(VARIANT_LABEL) as SkinVariant[]).map((v) => <option key={v} value={v}>{VARIANT_LABEL[v]}</option>)}
-                </select>
+                </Select>
               </Field>
               <button className="btn btn--primary btn--block" disabled={!online || busy !== null} onClick={() => void apply()} title={online ? undefined : t('auth.loginMs')}>
                 <Icon name="shirt" size={16} /> {busy === 'apply' ? '…' : t('wardrobe.equip')}
@@ -399,6 +418,37 @@ export function WardrobePage() {
             )}
           </aside>
         </div>
+      )}
+
+      {elyOpen && (
+        <Modal
+          title={t('wardrobe.importElyBy')}
+          onClose={() => setElyOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setElyOpen(false)}>{t('action.cancel')}</button>
+              <button type="button" className="btn btn--primary" disabled={busy !== null || !elyNick.trim()} onClick={() => void importEly()}>
+                {busy === 'elyBy' ? '…' : t('wardrobe.elyByImport')}
+              </button>
+            </>
+          }
+        >
+          <div className="stack">
+            <p className="muted">{t('wardrobe.elyByHint')}</p>
+            <Field label={t('wardrobe.elyByNick')} hint={t('wardrobe.elyByNickHint')} error={elyErr}>
+              <input
+                className="input"
+                value={elyNick}
+                maxLength={16}
+                autoFocus
+                spellCheck={false}
+                placeholder="ErickSkrauch"
+                onChange={(e) => { setElyNick(e.target.value); setElyErr(null); }}
+                onKeyDown={(e) => e.key === 'Enter' && void importEly()}
+              />
+            </Field>
+          </div>
+        </Modal>
       )}
 
       {confirmDelete && selected && (

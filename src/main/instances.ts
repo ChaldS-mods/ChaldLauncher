@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { InstanceKind, InstanceMeta, InstanceState, InstanceView, LoaderType } from '../shared/types';
 import {
-  createInstanceSchema, instanceSettingsSchema, updateInstanceSchema,
+  arrangeInstancesSchema, createInstanceSchema, instanceSettingsSchema, updateInstanceSchema,
   type CreateInstanceInput, type UpdateInstanceInput,
 } from '../shared/schemas';
 import { AppError } from './errors';
@@ -12,6 +12,19 @@ import { kindAfterChange } from './versionChange';
 
 const COVER_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const MAX_COVER_BYTES = 1024 * 1024;
+/** Instances without a manual position go to the end of their group. */
+const UNPINNED_ORDER = 1_000_000_000;
+
+/** Pinned first, then the manual order, then the old "last played" order as a fallback. */
+function menuCompare(a: InstanceMeta, b: InstanceMeta): number {
+  const pa = a.pinned ? 1 : 0;
+  const pb = b.pinned ? 1 : 0;
+  if (pa !== pb) return pb - pa;
+  const oa = a.sortOrder ?? UNPINNED_ORDER;
+  const ob = b.sortOrder ?? UNPINNED_ORDER;
+  if (oa !== ob) return oa - ob;
+  return (b.lastPlayedAt ?? b.createdAt).localeCompare(a.lastPlayedAt ?? a.createdAt);
+}
 
 export interface InstanceCtx {
   running: ReadonlySet<string>;
@@ -92,7 +105,36 @@ export class InstanceStore {
         views.push(this.brokenView(root, d.name, e instanceof Error ? e.message : 'Ошибка чтения'));
       }
     }
-    return views.sort((a, b) => (b.lastPlayedAt ?? b.createdAt).localeCompare(a.lastPlayedAt ?? a.createdAt));
+    return views.sort(menuCompare);
+  }
+
+  /** Persists the exact order and pinned set sent by the instances menu. */
+  async arrange(input: unknown, ctx: InstanceCtx): Promise<InstanceView[]> {
+    const p = arrangeInstancesSchema.safeParse(input);
+    if (!p.success) throw new AppError('INSTANCE_INVALID', p.error.issues[0]?.message ?? 'Некорректный порядок инстансов');
+    const { ids, pinnedIds } = p.data;
+    const root = await this.getRoot();
+    const existing = new Set<string>();
+    for (const d of await fs.readdir(root, { withFileTypes: true })) {
+      if (d.isDirectory() && INSTANCE_ID_RE.test(d.name) && await exists(path.join(root, d.name, 'instance.json'))) {
+        existing.add(d.name);
+      }
+    }
+    const pinned = new Set(pinnedIds.filter((id) => existing.has(id)));
+    const positions = new Map<string, number>();
+    ids.forEach((id, i) => { if (existing.has(id)) positions.set(id, i); });
+    let tail = ids.length;
+    const values = new Map<string, { pinned: boolean; sortOrder: number }>();
+    for (const id of existing) {
+      values.set(id, { pinned: pinned.has(id), sortOrder: positions.get(id) ?? tail++ });
+    }
+    await Promise.all([...values].map(([id, value]) => this.withLock(id, async () => {
+      const meta = await this.readMeta(id);
+      meta.pinned = value.pinned ? true : undefined;
+      meta.sortOrder = value.sortOrder;
+      await this.writeMeta(meta);
+    })));
+    return this.list(ctx);
   }
 
   async get(id: string, ctx: InstanceCtx): Promise<InstanceView> {
@@ -182,7 +224,8 @@ export class InstanceStore {
       schemaVersion: 1, id, name: data.name, description: data.description, mcVersion: data.mcVersion,
       loader: { type: data.loader.type as LoaderType, version: data.loader.type === 'vanilla' ? null : data.loader.version },
       kind: data.kind, versionId: null, installed: false, createdAt: new Date().toISOString(), lastPlayedAt: null,
-      coverColor: data.coverColor, coverFile: null, settings: data.settings,
+      source: data.source, coverColor: data.coverColor, coverFile: null, settings: data.settings,
+      pinned: false, sortOrder: UNPINNED_ORDER,
     };
     const dir = resolveInside(root, id);
     const gameDir = path.join(dir, '.minecraft');
@@ -200,6 +243,7 @@ export class InstanceStore {
       if (upd.name !== undefined) m.name = upd.name;
       if (upd.description !== undefined) m.description = upd.description;
       if (upd.kind !== undefined) m.kind = upd.kind as InstanceKind;
+      if (upd.source !== undefined) m.source = upd.source;
       if (upd.coverColor !== undefined) m.coverColor = upd.coverColor;
       if (upd.settings !== undefined) m.settings = instanceSettingsSchema.parse(upd.settings);
       await this.writeMeta(m);
@@ -252,7 +296,10 @@ export class InstanceStore {
     const from = await this.dir(id);
     const to = resolveInside(root, newId);
     await fs.cp(from, to, { recursive: true, errorOnExist: true });
-    const meta: InstanceMeta = { ...src, id: newId, name: trimmed, createdAt: new Date().toISOString(), lastPlayedAt: null, playTimeSec: 0 };
+    const meta: InstanceMeta = {
+      ...src, id: newId, name: trimmed, createdAt: new Date().toISOString(), lastPlayedAt: null, playTimeSec: 0,
+      pinned: false, sortOrder: UNPINNED_ORDER,
+    };
     await this.writeMeta(meta);
     return this.toView(meta, ctx);
   }

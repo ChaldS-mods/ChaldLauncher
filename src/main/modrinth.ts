@@ -242,8 +242,16 @@ export function readMrpackIndex(packFile: string): MrpackIndex {
   return parsed.data;
 }
 
-/** Copies `overrides/` and then `client-overrides/` into the game directory. Returns the number of files written. */
-export async function extractOverrides(packFile: string, gameDir: string, signal?: AbortSignal): Promise<number> {
+/**
+ * Copies `overrides/` and then `client-overrides/` into the game directory. Returns the number of files written.
+ * Pass `null` as `limits` to unpack our own packs without the size safety caps.
+ */
+export async function extractOverrides(
+  packFile: string,
+  gameDir: string,
+  signal?: AbortSignal,
+  limits: { maxEntryBytes: number; maxTotalBytes: number } | null = { maxEntryBytes: MAX_OVERRIDE_ENTRY, maxTotalBytes: MAX_OVERRIDE_TOTAL },
+): Promise<number> {
   const zip = new AdmZip(packFile);
   let total = 0;
   let count = 0;
@@ -252,9 +260,9 @@ export async function extractOverrides(packFile: string, gameDir: string, signal
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       if (e.isDirectory || !e.entryName.startsWith(prefix)) continue;
       const rel = safePackPath(e.entryName.slice(prefix.length));
-      if (e.header.size > MAX_OVERRIDE_ENTRY) throw new AppError('PACK_TOO_BIG', `Файл слишком большой: ${rel}`);
+      if (limits && e.header.size > limits.maxEntryBytes) throw new AppError('PACK_TOO_BIG', `Файл слишком большой: ${rel}`);
       total += e.header.size;
-      if (total > MAX_OVERRIDE_TOTAL) throw new AppError('PACK_TOO_BIG', 'Сборка распаковывается в слишком большой объём');
+      if (limits && total > limits.maxTotalBytes) throw new AppError('PACK_TOO_BIG', 'Сборка распаковывается в слишком большой объём');
       const dest = resolveInside(gameDir, ...rel.split('/'));
       await fs.mkdir(path.dirname(dest), { recursive: true });
       await fs.writeFile(dest, e.getData());

@@ -6,11 +6,19 @@ import { en } from './en';
 import { ru } from './ru';
 import { kk } from './kk';
 import { be } from './be';
+import { uk } from './uk';
+import { uz } from './uz';
+import { ky } from './ky';
+import { az } from './az';
+import { tr } from './tr';
+import { de } from './de';
+import { es } from './es';
+import { fr } from './fr';
 
 export type { Locale, Messages };
 export { LOCALES, DEFAULT_LOCALE };
 
-const CATALOG: Record<Locale, Messages> = { en, ru, kk, be };
+const CATALOG: Record<Locale, Messages> = { en, ru, kk, be, uk, uz, ky, az, tr, de, es, fr };
 
 function interpolate(template: string, vars?: Record<string, string | number>): string {
   if (!vars) return template;
@@ -36,6 +44,14 @@ export function localeTag(locale: Locale): string {
     case 'ru': return 'ru-RU';
     case 'kk': return 'kk-KZ';
     case 'be': return 'be-BY';
+    case 'uk': return 'uk-UA';
+    case 'uz': return 'uz-UZ';
+    case 'ky': return 'ky-KG';
+    case 'az': return 'az-AZ';
+    case 'tr': return 'tr-TR';
+    case 'de': return 'de-DE';
+    case 'es': return 'es-ES';
+    case 'fr': return 'fr-FR';
     default: return 'en-US';
   }
 }

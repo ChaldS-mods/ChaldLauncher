@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.chaldPackSchema = exports.MAX_PACK_OVERRIDES_BYTES = exports.MANIFEST = exports.PACK_EXT = void 0;
+exports.chaldPackSchema = exports.MANIFEST = exports.PACK_EXT = void 0;
 exports.exportInstance = exportInstance;
 exports.inspectPack = inspectPack;
 exports.packToPlan = packToPlan;
@@ -58,8 +58,6 @@ const storage_1 = require("./storage");
 exports.PACK_EXT = '.chaldlauncher';
 exports.MANIFEST = 'chaldlauncher.json';
 const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
-exports.MAX_PACK_OVERRIDES_BYTES = 2048 * 1024 * 1024;
-const MAX_PACK_FILES = 20_000;
 /** Hashes per request to Modrinth's /version_files (small enough that the progress bar moves and shows file names). */
 const IDENTIFY_BATCH = 25;
 /** Folders whose files Modrinth can recognise by hash. */
@@ -102,7 +100,7 @@ exports.chaldPackSchema = zod_1.z.object({
         /** modrinth version id or curseforge file id as decimal string */
         versionId: zod_1.z.string().min(1).max(32),
         source: zod_1.z.enum(['modrinth', 'curseforge']).default('modrinth'),
-    })).max(5000),
+    })),
 });
 // ---------------------------------------------------------------- export
 async function sha1Of(file) {
@@ -469,11 +467,6 @@ async function exportInstance(o) {
     }
     const bundle = all.filter((f) => !downloaded.has(f.rel));
     const bytes = bundle.reduce((a, f) => a + f.size, 0);
-    if (bundle.length > MAX_PACK_FILES)
-        throw new errors_1.AppError('PACK_TOO_BIG', `Слишком много файлов для архива (${bundle.length}). Не включай миры или удали лишнее.`);
-    if (bytes > exports.MAX_PACK_OVERRIDES_BYTES) {
-        throw new errors_1.AppError('PACK_TOO_BIG', `Файлы, которые нельзя скачать, весят ${(bytes / 1024 / 1024).toFixed(0)} МБ (предел 2048 МБ).${o.includeWorlds ? ' Попробуй экспорт без миров.' : ''}`);
-    }
     const manifest = {
         format: 'chaldlauncher-instance', formatVersion: 1,
         name: o.meta.name, description: o.meta.description, mcVersion: o.meta.mcVersion,
@@ -548,10 +541,6 @@ function inspectPack(file) {
             throw new errors_1.AppError('PACK_INVALID', `Файл есть и в списке загрузки, и в архиве: ${rel}`);
         total += e.header.size;
         count++;
-        if (count > MAX_PACK_FILES)
-            throw new errors_1.AppError('PACK_TOO_BIG', 'В архиве слишком много файлов');
-        if (total > exports.MAX_PACK_OVERRIDES_BYTES)
-            throw new errors_1.AppError('PACK_TOO_BIG', 'Архив распаковывается в слишком большой объём');
     }
     return {
         manifest,

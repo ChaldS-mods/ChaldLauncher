@@ -16,8 +16,6 @@ import { exists } from './storage';
 export const PACK_EXT = '.chaldlauncher';
 export const MANIFEST = 'chaldlauncher.json';
 const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
-export const MAX_PACK_OVERRIDES_BYTES = 2048 * 1024 * 1024;
-const MAX_PACK_FILES = 20_000;
 /** Hashes per request to Modrinth's /version_files (small enough that the progress bar moves and shows file names). */
 const IDENTIFY_BATCH = 25;
 /** Folders whose files Modrinth can recognise by hash. */
@@ -63,7 +61,7 @@ export const chaldPackSchema = z.object({
     /** modrinth version id or curseforge file id as decimal string */
     versionId: z.string().min(1).max(32),
     source: z.enum(['modrinth', 'curseforge']).default('modrinth'),
-  })).max(5000),
+  })),
 });
 export type ChaldPack = z.infer<typeof chaldPackSchema>;
 
@@ -427,10 +425,6 @@ export async function exportInstance(o: ExportOptions): Promise<ExportResult> {
   }
   const bundle = all.filter((f) => !downloaded.has(f.rel));
   const bytes = bundle.reduce((a, f) => a + f.size, 0);
-  if (bundle.length > MAX_PACK_FILES) throw new AppError('PACK_TOO_BIG', `Слишком много файлов для архива (${bundle.length}). Не включай миры или удали лишнее.`);
-  if (bytes > MAX_PACK_OVERRIDES_BYTES) {
-    throw new AppError('PACK_TOO_BIG', `Файлы, которые нельзя скачать, весят ${(bytes / 1024 / 1024).toFixed(0)} МБ (предел 2048 МБ).${o.includeWorlds ? ' Попробуй экспорт без миров.' : ''}`);
-  }
 
   const manifest: ChaldPack = {
     format: 'chaldlauncher-instance', formatVersion: 1,
@@ -497,8 +491,6 @@ export function inspectPack(file: string): { manifest: ChaldPack; summary: PackS
     if (dl.has(rel)) throw new AppError('PACK_INVALID', `Файл есть и в списке загрузки, и в архиве: ${rel}`);
     total += e.header.size;
     count++;
-    if (count > MAX_PACK_FILES) throw new AppError('PACK_TOO_BIG', 'В архиве слишком много файлов');
-    if (total > MAX_PACK_OVERRIDES_BYTES) throw new AppError('PACK_TOO_BIG', 'Архив распаковывается в слишком большой объём');
   }
   return {
     manifest,

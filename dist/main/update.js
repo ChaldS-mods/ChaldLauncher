@@ -49,7 +49,8 @@ function pickInstallerAsset(assets, platform, opts = {}) {
     }
     if (platform === 'linux' && opts.appImage) {
         const wantArm = opts.arch === 'arm64';
-        const images = assets.filter((a) => /\.appimage$/i.test(a.name));
+        // The setup AppImage may be published in the same release; it is not a launcher update.
+        const images = assets.filter((a) => /\.appimage$/i.test(a.name) && !/installer|setup|blockmap/i.test(a.name));
         return images.find((a) => /arm64|aarch64/i.test(a.name) === wantArm) ?? null;
     }
     return null;

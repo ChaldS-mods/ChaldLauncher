@@ -48,6 +48,7 @@ const download_1 = require("./download");
 const paths_1 = require("./paths");
 const storage_1 = require("./storage");
 const versions_1 = require("./versions");
+const legacyAssets_1 = require("./legacyAssets");
 const forgeInstall_1 = require("./forgeInstall");
 const net_1 = require("./net");
 const versionJson_1 = require("./versionJson");
@@ -116,9 +117,7 @@ async function installVersion(req, dirs, catalog, report, signal, hooks) {
     const indexFile = path.join(dirs.assets, 'indexes', `${resolved.assetIndex.id}.json`);
     await (0, download_1.downloadFile)({ url: resolved.assetIndex.url, dest: indexFile, sha1: resolved.assetIndex.sha1, size: resolved.assetIndex.size, purpose: 'Индекс ресурсов' }, { signal });
     const index = (await (0, storage_1.readJson)(indexFile));
-    if (index.map_to_resources || index.virtual) {
-        throw new errors_1.AppError('VERSION_UNSUPPORTED', 'Очень старые версии Minecraft (до 1.7) пока не поддерживаются');
-    }
+    const virtual = (0, legacyAssets_1.isVirtualAssetIndex)(index);
     const libs = (0, versionJson_1.resolveLibraries)(resolved, { platform, features: {} });
     const tasks = [
         { url: client.url, dest: (0, versions_1.versionPaths)(dirs.versions, req.mcVersion).jar, sha1: client.sha1, size: client.size, purpose: `Клиент Minecraft ${req.mcVersion}` },
@@ -160,6 +159,11 @@ async function installVersion(req, dirs, catalog, report, signal, hooks) {
         emit();
     });
     emit(true);
+    if (virtual) {
+        // Minecraft 1.6 and older look up resources by name under `--assetsDir` instead of by hash.
+        report({ label: 'Подготовка ресурсов старой версии…', fraction: null });
+        await (0, legacyAssets_1.materializeVirtualAssets)(dirs.assets, resolved.assetIndex.id, index.objects);
+    }
     return { versionId };
 }
 /** Existence check of everything needed to start the game. Returns human-readable problems. */
@@ -199,6 +203,11 @@ async function verifyInstall(dirs, versionId, platform = (0, versionJson_1.curre
             }
             if (missing)
                 problems.push(`Не хватает файлов ресурсов: ${missing}`);
+            if ((0, legacyAssets_1.isVirtualAssetIndex)(idx)) {
+                const missingVirtual = (0, legacyAssets_1.missingVirtualAssets)(dirs.assets, resolved.assetIndex.id, idx.objects);
+                if (missingVirtual)
+                    problems.push(`Не хватает ресурсов старой версии: ${missingVirtual}`);
+            }
         }
     }
     return problems;

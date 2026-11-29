@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CurseForgeClass, CurseForgeHit, CurseForgeSort } from '../../shared/types';
 import { call, errMsg } from '../api';
-import { Empty, Skeleton } from '../components/ui';
+import { Empty, Skeleton, Select } from '../components/ui';
 import { useStore } from '../store';
 
 const TYPES: { id: CurseForgeClass; label: string }[] = [
@@ -170,13 +170,13 @@ export function CurseForgePage() {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <select className="input" value={sort} onChange={(e) => setSort(e.target.value as CurseForgeSort)}>
+        <Select className="input" value={sort} onChange={(e) => setSort(e.target.value as CurseForgeSort)}>
           {SORTS.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>
           ))}
-        </select>
+        </Select>
         <label className="check">
           <input type="checkbox" checked={onlyCompat} onChange={(e) => setOnlyCompat(e.target.checked)} />
           Совместимые с инстансом
@@ -191,7 +191,7 @@ export function CurseForgePage() {
       {error && <p className="error">{error}</p>}
 
       {hits === null && <Skeleton rows={6} />}
-      {hits && hits.length === 0 && !error && <Empty title="Ничего не найдено" />}
+      {hits && hits.length === 0 && !error && <Empty icon="search" title="Ничего не найдено" />}
 
       {hits && hits.length > 0 && (
         <div className="modrinth-list">
@@ -249,7 +249,7 @@ export function CurseForgePage() {
       {instances.length > 0 && (
         <div className="modrinth-inst">
           <span className="muted">Инстанс:</span>
-          <select
+          <Select
             className="input"
             value={selectedId ?? ''}
             onChange={(e) => select(e.target.value || null)}
@@ -260,7 +260,7 @@ export function CurseForgePage() {
                 {i.name} ({i.mcVersion} / {i.loader.type})
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
     </div>

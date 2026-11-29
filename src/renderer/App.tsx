@@ -6,31 +6,65 @@ import { LogoMark } from './components/Logo';
 import { CreateWizard } from './components/CreateWizard';
 import { Sidebar, StatusBar, TitleBar, Toasts } from './components/Shell';
 import { LauncherImportOffer } from './components/LauncherImport';
+import { RepairDialog } from './components/RepairDialog';
 import { Modal, ProgressBar } from './components/ui';
 import { ConsolePage } from './pages/Console';
 import { ContentPage } from './pages/Content';
 import { HomePage } from './pages/Home';
+import { ImprovementsPage } from './pages/Improvements';
 import { InstancesPage } from './pages/Instances';
 import { ModrinthPage } from './pages/Modrinth';
 import { MojangPage } from './pages/Mojang';
+import { ServersPage } from './pages/Servers';
 import { SettingsPage } from './pages/Settings';
 import { VersionsPage } from './pages/Versions';
 import { WardrobePage } from './pages/Wardrobe';
 import { FriendsPage } from './pages/Friends';
+import { AiChatPage } from './pages/AiChat';
+import { StudioPage } from './pages/Studio';
+import { PluginPageView, PluginsPage } from './pages/Plugins';
 import { useI18n } from './i18n';
+import { getPluginsState, reloadPlugins, usePlugins } from './plugins';
 import { useStore, type Page } from './store';
 
 function PageView({ page }: { page: Page }) {
+  const pluginPageId = useStore((s) => s.pluginPageId);
+  const { plugins } = usePlugins();
+  const pluginPages = plugins.flatMap((p) => p.pages);
+  const developerMode = useStore((s) => s.settings?.developerMode);
+  const pluginPage = developerMode === true
+    ? pluginPages.find((v) => `plugin:${v.pluginId ?? ''}:${v.id}` === pluginPageId)
+    : undefined;
+
+  if (pluginPage) {
+    return (
+      <div className="page">
+        <header className="page-head">
+          <div className="page-head__title">
+            <Icon name={pluginPage.icon} size={40} />
+            <div><h1>{pluginPage.title}</h1></div>
+          </div>
+        </header>
+        <PluginPageView view={pluginPage} />
+      </div>
+    );
+  }
+
   switch (page) {
     case 'home': return <HomePage />;
     case 'instances': return <InstancesPage />;
+    case 'servers': return <ServersPage />;
     case 'versions': return <VersionsPage />;
     case 'mods': return <ContentPage kind="mods" />;
     case 'resourcepacks': return <ContentPage kind="resourcepacks" />;
     case 'wardrobe': return <WardrobePage />;
     case 'friends': return <FriendsPage />;
+    case 'ai': return <AiChatPage />;
+    case 'studio': return <StudioPage />;
+    case 'plugins': return <PluginsPage />;
     case 'modrinth': return <ModrinthPage />;
     case 'console': return <ConsolePage />;
+    case 'improvements': return <ImprovementsPage />;
     case 'mojang': return <MojangPage />;
     case 'settings': return <SettingsPage />;
   }
@@ -43,7 +77,7 @@ function GameNotices() {
   useEffect(() => on('game:notice', (e) => {
     if (e.kind === 'offline-fallback') toast('info', t('game.offlineFallback', { name: e.name }));
   }), [t, toast]);
-  // an old Chald account was reset by the update (login is now the nickname): say so once
+  // an old Chald account was reset by the update: registration now accepts a custom login
   useEffect(() => {
     void call('friends:legacyReset').then((reset) => { if (reset) toast('info', t('chald.legacyReset')); }).catch(() => undefined);
   }, [t, toast]);
@@ -130,6 +164,8 @@ function Boot({ error, retry }: { error: string | null; retry: () => void }) {
 export function App() {
   const ready = useStore((s) => s.ready);
   const page = useStore((s) => s.page);
+  const developerMode = useStore((s) => s.settings?.developerMode);
+  const pluginPageId = useStore((s) => s.pluginPageId);
   const wizardOpen = useStore((s) => s.wizard.open);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -137,7 +173,24 @@ export function App() {
   useEffect(() => {
     setError(null);
     useStore.getState().init().catch((e) => setError(errMsg(e)));
+    reloadPlugins();
   }, [attempt]);
+
+  // Turning developer mode off removes the Studio tab from the sidebar; leave the page as well.
+  useEffect(() => {
+    if (developerMode === false && ['studio', 'plugins'].includes(useStore.getState().page)) {
+      useStore.getState().go('instances');
+    }
+  }, [developerMode]);
+
+  // A live reload may remove the plugin that owned the current page.
+  useEffect(() => {
+    if (pluginPageId && !getPluginsState().plugins.some((p) => p.pages.some(
+      (v) => `plugin:${v.pluginId ?? ''}:${v.id}` === pluginPageId,
+    ))) {
+      useStore.getState().goPluginPage(null);
+    }
+  }, [pluginPageId]);
 
   if (!ready) {
     return <Boot error={error} retry={() => { useStore.setState({}); setAttempt((a) => a + 1); }} />;
@@ -158,6 +211,7 @@ export function App() {
       <BrowserLoginModal />
       <LauncherImportOffer />
       <GameNotices />
+      <RepairDialog />
     </div>
   );
 }

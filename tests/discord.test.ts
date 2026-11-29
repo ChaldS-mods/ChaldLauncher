@@ -54,6 +54,22 @@ describe('buildActivity', () => {
     expect(buildActivity(state({ language: 'be' })).details).toBe('У галоўным меню');
     expect(buildActivity(state({ language: 'en', playing: { id: 'x', name: 'My Pack', mcVersion: '1.21', loader: 'fabric', since: 0 } })).details).toBe('Playing “My Pack”');
   });
+  it('every locale has its own Discord texts (no Russian leaks)', () => {
+    const cyrillic = /[\u0400-\u04ff]/;
+    for (const lang of ['uk', 'ky'] as const) {
+      for (const page of PRESENCE_PAGES) expect(buildActivity(state({ language: lang, page })).details).toBe(PAGE_LABELS[lang][page]);
+    }
+    for (const lang of ['uz', 'az', 'tr', 'de', 'es', 'fr'] as const) {
+      for (const page of PRESENCE_PAGES) {
+        const details = buildActivity(state({ language: lang, page })).details ?? '';
+        expect(details).toBe(PAGE_LABELS[lang][page]);
+        expect(details).not.toMatch(cyrillic);
+      }
+      const game = buildActivity(state({ language: lang, playing: { id: 'x', name: 'My Pack', mcVersion: '1.21', loader: 'fabric', since: 0 } }));
+      expect(game.buttons?.[0]?.label).not.toBe('Download launcher');
+      expect(game.buttons?.[0]?.label).not.toMatch(cyrillic);
+    }
+  });
   it('every page has a text of valid length', () => {
     for (const page of PRESENCE_PAGES) {
       const t = buildActivity(state({ page })).details ?? '';

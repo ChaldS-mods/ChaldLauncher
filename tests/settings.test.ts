@@ -26,6 +26,14 @@ describe('SettingsStore', () => {
     await expect(s.set({ memoryMinMb: 8000, memoryMaxMb: 2000 })).rejects.toThrow(/Минимум/);
     await expect(s.set({ msClientId: 'nope' })).rejects.toThrow();
     await expect(s.set({ updateRepo: 'no-slash' })).rejects.toThrow();
+    await expect(s.set({ downloadThreads: 0 })).rejects.toThrow();
+    await expect(s.set({ downloadThreads: 33 })).rejects.toThrow();
+    await expect(s.set({ downloadCache: 'yes' })).rejects.toThrow();
+  });
+  it('persists download threads and cache settings', async () => {
+    const s = new SettingsStore(file);
+    await s.set({ downloadThreads: 4, downloadCache: false });
+    expect(await new SettingsStore(file).get()).toMatchObject({ downloadThreads: 4, downloadCache: false });
   });
   it('rejects unknown keys and relative paths', async () => {
     const s = new SettingsStore(file);

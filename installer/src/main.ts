@@ -8,6 +8,7 @@ import { readHeader } from './payload';
 import type { PayloadHeader } from './payload';
 import { defaultInstallDir, findExistingInstall, freeSpace, humanizeError, install, resolveInstallDir } from './setup';
 import type { InstallEnv, InstallOptions, InstallProgress } from './setup';
+import { defaultLinuxInstallDir, readLinuxHeader } from './linux-payload';
 
 interface Cli {
   silent: boolean;
@@ -42,26 +43,46 @@ let abort: AbortController | null = null;
 let lastInstall: { dir: string; exePath: string } | null = null;
 
 function payloadFile(): string {
-  return app.isPackaged ? path.join(process.resourcesPath, 'payload.chpk') : path.join(__dirname, '..', 'payload', 'payload.chpk');
+  const payloadDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'payload');
+  return path.join(payloadDir, process.platform === 'linux' ? 'ChaldLauncher.AppImage' : 'payload.chpk');
 }
 
 async function loadHeader(): Promise<PayloadHeader> {
   if (!header) {
-    if (!fs.existsSync(payloadFile())) throw new Error('Не найден файл с данными установщика (payload.chpk).');
-    header = await readHeader(payloadFile());
+    const file = payloadFile();
+    if (!fs.existsSync(file)) throw new Error(`Не найден файл с данными установщика (${path.basename(file)}).`);
+    header = process.platform === 'linux' ? await readLinuxHeader(file) : await readHeader(file);
   }
   return header;
 }
 
 function makeEnv(appId: string): InstallEnv {
+  if (process.platform === 'linux') {
+    const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
+      ? process.env.XDG_DATA_HOME
+      : path.join(app.getPath('home'), '.local', 'share');
+    return {
+      payloadFile: payloadFile(),
+      platform: 'linux',
+      desktopDir: path.join(app.getPath('home'), 'Desktop'),
+      startMenuProgramsDir: path.join(dataHome, 'applications'),
+      binDir: path.join(app.getPath('home'), '.local', 'bin'),
+      iconFile: path.join(path.dirname(payloadFile()), 'icon.png'),
+      createShortcut: () => true, // Linux shortcuts are plain .desktop files written in setup.ts
+    };
+  }
   return {
     payloadFile: payloadFile(),
-    platform: process.platform,
+    platform: 'win32',
     desktopDir: app.getPath('desktop'),
     startMenuProgramsDir: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
     createShortcut: (lnk, target, cwd, description) =>
       shell.writeShortcutLink(lnk, 'create', { target, cwd, description, icon: target, iconIndex: 0, appUserModelId: appId }),
   };
+}
+
+function initialDir(meta: PayloadHeader['meta']): string {
+  return process.platform === 'linux' ? defaultLinuxInstallDir(meta) : defaultInstallDir(meta);
 }
 
 /**
@@ -136,8 +157,9 @@ function registerIpc(): void {
         version: h.meta.version,
         publisher: h.meta.publisher,
         totalSize: h.totalSize,
-        defaultDir: existing?.dir ?? defaultInstallDir(h.meta),
+        defaultDir: existing?.dir ?? initialDir(h.meta),
         existing,
+        platform: process.platform,
         cli: { desktop: cli.desktop, startMenu: cli.startMenu },
       };
     } catch (err) {
@@ -223,7 +245,7 @@ async function runSilent(): Promise<void> {
   try {
     const h = await loadHeader();
     const existing = await findExistingInstall(h.meta);
-    const dir = cli.dir ?? existing?.dir ?? defaultInstallDir(h.meta);
+    const dir = cli.dir ?? existing?.dir ?? initialDir(h.meta);
     if (!path.isAbsolute(dir)) throw new Error('--dir должен быть абсолютным путём');
     const r = await withoutAsar(() => install({ dir, desktopShortcut: cli.desktop, startMenuShortcut: cli.startMenu }, makeEnv(h.meta.appId)));
     write(`OK ${r.version} -> ${r.dir}${r.warnings.length ? ` (${r.warnings.join('; ')})` : ''}`);
@@ -245,7 +267,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   void app.whenReady().then(() => {
-    app.setAppUserModelId('studio.chald.installer');
+    if (process.platform === 'win32') app.setAppUserModelId('studio.chald.installer');
     if (cli.silent) {
       void runSilent();
       return;

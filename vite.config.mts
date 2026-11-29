@@ -11,6 +11,11 @@ export default defineConfig({
   build: {
     outDir: `${root}dist/renderer`,
     emptyOutDir: true,
+    sourcemap: false,
+    minify: true,
+    target: 'es2022',
+    cssCodeSplit: true,
+    reportCompressedSize: false,
     rollupOptions: {
       input: {
         main: `${root}src/renderer/index.html`,

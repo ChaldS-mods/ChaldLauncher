@@ -44,6 +44,7 @@ const fs = __importStar(require("node:fs/promises"));
 const path = __importStar(require("node:path"));
 const skin_1 = require("../shared/skin");
 const errors_1 = require("./errors");
+const elyBy_1 = require("./elyBy");
 const net_1 = require("./net");
 const png_1 = require("./png");
 const storage_1 = require("./storage");
@@ -222,6 +223,14 @@ class WardrobeService {
             }
         }
         return { added, problems };
+    }
+    /** Imports the current skin of an Ely.by player by nickname (proxied Mojang skins work too). */
+    async importElyBy(nickname) {
+        const skin = await (0, elyBy_1.fetchElySkin)(nickname);
+        const { entry, duplicate } = await this.addPng(skin.png, `Ely.by — ${nickname.trim()}`, skin.variant);
+        return duplicate
+            ? { added: [], problems: [`Такой скин уже есть в гардеробе («${entry.name}»)`] }
+            : { added: [entry], problems: [] };
     }
     async update(id, patch) {
         this.pngFile(id);

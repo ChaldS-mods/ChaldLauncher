@@ -76,6 +76,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     ...fitWindowSize(screen.getPrimaryDisplay().workAreaSize),
     frame: false,
+    fullscreen: true,
     show: false,
     backgroundColor: '#020D18',
     title: PROFILE ? `ChaldLauncher [${PROFILE}]` : 'ChaldLauncher',
@@ -156,7 +157,7 @@ if (!app.requestSingleInstanceLock()) {
         cb({
           responseHeaders: {
             ...details.responseHeaders,
-            'Content-Security-Policy': ["default-src 'self'; img-src 'self' data: https://mc-heads.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"],
+            'Content-Security-Policy': ["default-src 'self'; img-src 'self' data: blob: https://mc-heads.net https://cdn.modrinth.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-eval'; connect-src 'none'; object-src 'none'; base-uri 'none'"],
           },
         });
       });

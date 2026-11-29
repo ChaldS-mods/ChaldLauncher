@@ -10,16 +10,25 @@ export function InstanceCard({
   selected,
   onSelect,
   openDialog,
+  sortable = false,
+  dragging = false,
+  drop = null,
 }: {
   inst: InstanceView;
   selected: boolean;
   onSelect: () => void;
   openDialog: (d: InstanceDialog) => void;
+  /** drag & drop is disabled while the list is filtered, where the visual order is only a subset */
+  sortable?: boolean;
+  dragging?: boolean;
+  drop?: 'before' | 'after' | null;
 }) {
   const { t } = useI18n();
   return (
     <div
-      className={`icard${selected ? ' is-selected' : ''}`}
+      className={`icard${selected ? ' is-selected' : ''}${inst.pinned ? ' is-pinned' : ''}${dragging ? ' is-dragging' : ''}${drop ? ` is-drop-${drop}` : ''}`}
+      data-instance-id={inst.id}
+      draggable={sortable}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -38,6 +47,7 @@ export function InstanceCard({
             <h3 className="icard__name">{inst.name}</h3>
             <p className="icard__desc">{inst.description || '\u00a0'}</p>
           </div>
+          {inst.pinned && <span className="icard__pin" title={t('instances.pinned')} aria-label={t('instances.pinned')}><Icon name="pin" size={16} /></span>}
           <span className={`badge${inst.kind === 'modded' ? '' : ' badge--plain'}`}>{kindLabel(inst.kind, t)}</span>
           <Menu items={instanceMenuItems(inst, openDialog)} />
         </div>

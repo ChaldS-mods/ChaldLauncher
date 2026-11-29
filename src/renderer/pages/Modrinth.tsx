@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CurseForgeHit, CurseForgeSort, ModrinthHit, ModrinthSort, ModrinthType } from '../../shared/types';
 import { call, errMsg } from '../api';
+import { DownloadDetailsButton } from '../components/DownloadDetailsButton';
 import { Icon } from '../components/Icon';
 import { ModrinthProject } from '../components/ModrinthProject';
 import { CurseForgeProject } from '../components/CurseForgeProject';
-import { Empty, Skeleton } from '../components/ui';
+import { Empty, Skeleton, Select } from '../components/ui';
 import { WorldPickerModal } from '../components/WorldPickerModal';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
@@ -384,7 +385,7 @@ export function ModrinthPage() {
           />
         </div>
         {source === 'modrinth' ? (
-          <select
+          <Select
             className="input input--auto"
             value={mrSort}
             onChange={(e) => setMrSort(e.target.value as ModrinthSort)}
@@ -395,9 +396,9 @@ export function ModrinthPage() {
                 {t(s.labelKey)}
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
-          <select
+          <Select
             className="input input--auto"
             value={cfSort}
             onChange={(e) => setCfSort(e.target.value as CurseForgeSort)}
@@ -408,10 +409,10 @@ export function ModrinthPage() {
                 {t(s.labelKey)}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {!isPack && (
-          <select
+          <Select
             className="input input--auto"
             aria-label={t('instances.title')}
             value={inst?.id ?? ''}
@@ -424,7 +425,7 @@ export function ModrinthPage() {
                 {i.name} · {i.mcVersion}
               </option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
 
@@ -517,7 +518,12 @@ export function ModrinthPage() {
                       </span>
                     ))}
                   </div>
-                  {packRunning && packOp && <p className="muted mr-op">{packOp.label}</p>}
+                  {packRunning && packOp && (
+                    <>
+                      <p className="muted mr-op">{packOp.label}</p>
+                      <DownloadDetailsButton opId={packOp.opId} />
+                    </>
+                  )}
                 </div>
                 {packRunning && h.mrId && (
                   <button className="btn btn--sm" onClick={() => cancelPack(h.mrId!)}>

@@ -32,12 +32,15 @@ function NotConfiguredModal({ onClose, onOffline }: { onClose: () => void; onOff
 export function AccountSection() {
   const auth = useStore((s) => s.auth);
   const settings = useStore((s) => s.settings);
-  const { setAccountMode, setOffline, login, toast } = useStore.getState();
+  const { setAccountMode, setOffline, login, loginEly, toast } = useStore.getState();
   const { t } = useI18n();
   const [nick, setNick] = useState(settings?.offlineName ?? '');
   const [nickErr, setNickErr] = useState<string | null>(null);
   const [explain, setExplain] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [elyUser, setElyUser] = useState('');
+  const [elyPass, setElyPass] = useState('');
+  const [elyTotp, setElyTotp] = useState('');
 
   useEffect(() => {
     if (settings) setNick(settings.offlineName);
@@ -68,12 +71,24 @@ export function AccountSection() {
       setBusy(false);
     }
   };
+  const doElyLogin = async () => {
+    setBusy(true);
+    try {
+      await loginEly(elyUser, elyPass, elyTotp || undefined);
+      setElyPass('');
+      setElyTotp('');
+    } catch (e) {
+      toast('error', errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="stack">
       <div className="row row--wrap">
         <div className="segmented" role="radiogroup" aria-label={t('auth.account')}>
-          {(['microsoft', 'offline'] as const).map((m) => (
+          {(['microsoft', 'elyby', 'offline'] as const).map((m) => (
             <button
               key={m}
               type="button"
@@ -82,7 +97,7 @@ export function AccountSection() {
               className={mode === m ? 'is-on' : ''}
               onClick={() => switchMode(m)}
             >
-              {m === 'microsoft' ? 'Microsoft' : t('auth.offline')}
+              {m === 'microsoft' ? 'Microsoft' : m === 'elyby' ? t('auth.elyBy') : t('auth.offline')}
             </button>
           ))}
         </div>
@@ -115,6 +130,64 @@ export function AccountSection() {
               </div>
             )}
           </div>
+        </>
+      ) : mode === 'elyby' ? (
+        <>
+          <p className="muted">{t('auth.elyByDesc')}</p>
+          {auth.loggedIn ? (
+            <div className="row row--between row--wrap">
+              <div>
+                <strong>{auth.name}</strong>
+                <p className="muted">
+                  Ely.by · <span className="mono">{auth.uuid}</span>
+                </p>
+              </div>
+              <button className="btn" onClick={() => void call('auth:logout').catch((e) => toast('error', errMsg(e)))}>
+                {t('action.logout')}
+              </button>
+            </div>
+          ) : (
+            <div className="stack">
+              <Field label={t('auth.elyByUsername')}>
+                <input
+                  className="input"
+                  value={elyUser}
+                  autoComplete="username"
+                  spellCheck={false}
+                  onChange={(e) => setElyUser(e.target.value)}
+                  placeholder="Player"
+                />
+              </Field>
+              <Field label={t('auth.elyByPassword')}>
+                <input
+                  className="input"
+                  type="password"
+                  value={elyPass}
+                  autoComplete="current-password"
+                  onChange={(e) => setElyPass(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void doElyLogin()}
+                />
+              </Field>
+              <Field label={t('auth.elyByTotp')} hint={t('auth.elyByTotpHint')}>
+                <input
+                  className="input"
+                  value={elyTotp}
+                  inputMode="numeric"
+                  maxLength={16}
+                  onChange={(e) => setElyTotp(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void doElyLogin()}
+                />
+              </Field>
+              <div>
+                <button className="btn btn--primary" disabled={busy || !elyUser.trim() || !elyPass} onClick={() => void doElyLogin()}>
+                  {t('auth.elyBySignIn')}
+                </button>
+              </div>
+            </div>
+          )}
+          <a className="btn" href="https://ely.by/skins" target="_blank" rel="noopener noreferrer">
+            {t('auth.elyByWardrobe')}
+          </a>
         </>
       ) : (
         <>

@@ -61,6 +61,50 @@ describe('InstanceStore', () => {
     await expect(store.update(v.id, { settings: { ...settings, memoryMinMb: 4096, memoryMaxMb: 2048 } }, ctx)).rejects.toThrow();
   });
 
+  it('persists the menu order and pins across a restart', async () => {
+    const a = await store.create(input('A', { id: 'aaa' }), ctx);
+    const b = await store.create(input('B', { id: 'bbb' }), ctx);
+    const c = await store.create(input('C', { id: 'ccc' }), ctx);
+    const wanted = [a.id, c.id, b.id];
+
+    const arranged = await store.arrange({ ids: wanted, pinnedIds: [c.id] }, ctx);
+    expect(arranged.map((i) => i.id)).toEqual([c.id, a.id, b.id]);
+    expect(arranged[0].pinned).toBe(true);
+    expect(arranged[1].pinned).toBeFalsy();
+
+    // new store instance = "app restart"
+    const again = new InstanceStore(async () => path.join(tmp, 'instances'), path.join(tmp, 'versions'));
+    const list = await again.list(ctx);
+    expect(list.map((i) => i.id)).toEqual([c.id, a.id, b.id]);
+    expect(list[0].pinned).toBe(true);
+    expect((await again.readMeta(c.id)).sortOrder).toBe(1);
+  });
+
+  it('unpinning restores the chosen order of the unpinned group', async () => {
+    const a = await store.create(input('A', { id: 'aaa' }), ctx);
+    const b = await store.create(input('B', { id: 'bbb' }), ctx);
+    await store.arrange({ ids: [b.id, a.id], pinnedIds: [b.id] }, ctx);
+    const after = await store.arrange({ ids: [a.id, b.id], pinnedIds: [] }, ctx);
+    expect(after.map((i) => i.id)).toEqual([a.id, b.id]);
+    expect(after.every((i) => !i.pinned)).toBe(true);
+  });
+
+  it('rejects an invalid arrangement', async () => {
+    await store.create(input('A', { id: 'aaa' }), ctx);
+    await expect(store.arrange({ ids: ['../evil'], pinnedIds: [] }, ctx)).rejects.toThrow();
+    await expect(store.arrange({ ids: [], pinnedIds: [123] }, ctx)).rejects.toThrow();
+    await expect(store.arrange({ ids: 'aaa', pinnedIds: [] }, ctx)).rejects.toThrow();
+  });
+
+  it('does not carry a pin over to a duplicate', async () => {
+    const a = await store.create(input('A', { id: 'aaa' }), ctx);
+    await store.arrange({ ids: [a.id], pinnedIds: [a.id] }, ctx);
+    const copy = await store.duplicate(a.id, 'Copy', ctx);
+    expect(copy.pinned).toBeFalsy();
+    expect(copy.sortOrder).toBe(1_000_000_000);
+    expect((await store.list(ctx))[0].id).toBe(a.id);
+  });
+
   it('duplicates with files but not isolation', async () => {
     const v = await store.create(input('Orig'), ctx);
     await fs.writeFile(path.join(v.gameDir, 'mods', 'a.jar'), 'x');

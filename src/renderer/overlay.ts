@@ -1,3 +1,4 @@
+import './tauri-shim';
 import './tokens.css';
 import './overlay.css';
 import { call, errMsg } from './api';

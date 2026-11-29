@@ -5,11 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const payload = require('../dist/payload.js');
 const setup = require('../dist/setup.js');
 const { buildUninstallScript } = require('../dist/uninstall.js');
+const linux = require('../dist/linux-payload.js');
 
 const META = { version: '1.2.3', productName: 'ChaldLauncher', exe: 'ChaldLauncher.exe', publisher: 'Chald Studio', appId: 'studio.chald.launcher' };
 
@@ -45,7 +47,7 @@ function fakeEnv(file, extra = {}) {
     calls,
     env: {
       payloadFile: file,
-      platform: 'linux',
+      platform: 'win32',
       desktopDir: path.join(base, 'Desktop'),
       startMenuProgramsDir: path.join(base, 'Programs'),
       createShortcut: (lnk, target) => (calls.shortcuts.push([lnk, target]), true),
@@ -233,4 +235,116 @@ test('сценарий удаления: BOM, CRLF, экранирование �
   assert.ok(s.includes("'Chald'") === false || true);
   assert.ok(s.includes('Uninstall\\Chald_Launcher'));
   assert.ok(!s.includes('`'), 'без обратных кавычек');
+});
+
+// ── Linux: AppImage внутри установщика ────────────────────────────────────────
+
+function makeLinuxPayload(root, tag = 'v1', version = '1.2.3') {
+  fs.mkdirSync(root, { recursive: true });
+  const data = Buffer.from(`appimage-${tag}-`.repeat(4096));
+  const app = path.join(root, 'ChaldLauncher.AppImage');
+  fs.writeFileSync(app, data);
+  fs.writeFileSync(path.join(root, 'icon.png'), 'png');
+  const meta = { version, productName: 'ChaldLauncher', publisher: 'Chald Studio', appId: 'studio.chald.launcher', exe: 'ChaldLauncher.AppImage', size: data.length };
+  fs.writeFileSync(path.join(root, 'meta.json'), JSON.stringify(meta));
+  return { app, meta, data };
+}
+
+function fakeLinuxEnv(payloadDir, extra = {}) {
+  const base = tmp('linux-');
+  return {
+    base,
+    env: {
+      payloadFile: path.join(payloadDir, 'ChaldLauncher.AppImage'),
+      platform: 'linux',
+      desktopDir: path.join(base, 'Desktop'),
+      startMenuProgramsDir: path.join(base, 'applications'),
+      binDir: path.join(base, 'bin'),
+      iconFile: path.join(payloadDir, 'icon.png'),
+      createShortcut: () => true,
+      ...extra,
+    },
+  };
+}
+
+test('Linux: заголовок читается из meta.json и проверяет размер AppImage', async () => {
+  const dir = tmp('lpayload-');
+  const { app, meta } = makeLinuxPayload(dir);
+  const h = await linux.readLinuxHeader(app);
+  assert.equal(h.meta.version, '1.2.3');
+  assert.equal(h.meta.exe, 'ChaldLauncher.AppImage');
+  assert.equal(h.totalSize, meta.size);
+  fs.writeFileSync(app, 'другой размер');
+  await assert.rejects(linux.readLinuxHeader(app), /повреждён/);
+  fs.rmSync(path.join(dir, 'meta.json'));
+  await assert.rejects(linux.readLinuxHeader(app), /meta\.json/);
+});
+
+test('Linux: чистая установка — AppImage, маркер, .desktop, команда, удаление', async () => {
+  const payloadDir = tmp('lpayload-');
+  const { data } = makeLinuxPayload(payloadDir);
+  const { env, base } = fakeLinuxEnv(payloadDir);
+  const target = path.join(tmp('lt-'), 'ChaldLauncher');
+  const prog = [];
+  const r = await setup.install({ dir: target, desktopShortcut: true, startMenuShortcut: true }, env, (p) => prog.push(p.percent));
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.version, '1.2.3');
+  assert.ok(fs.readFileSync(path.join(target, 'ChaldLauncher.AppImage')).equals(data));
+  assert.equal(fs.statSync(path.join(target, 'ChaldLauncher.AppImage')).mode & 0o777, 0o755);
+  assert.equal(setup.readMarker(target).version, '1.2.3');
+  assert.ok(fs.existsSync(path.join(target, 'icon.png')));
+  const uninstall = path.join(target, 'uninstall.sh');
+  assert.equal(fs.statSync(uninstall).mode & 0o777, 0o755);
+  const entry = fs.readFileSync(path.join(base, 'applications', 'ChaldLauncher.desktop'), 'utf8');
+  assert.match(entry, /\[Desktop Entry\]/);
+  assert.match(entry, /Exec=.*--password-store=gnome-libsecret/);
+  assert.match(entry, /Icon=/);
+  assert.equal(fs.readFileSync(path.join(base, 'Desktop', 'ChaldLauncher.desktop'), 'utf8'), entry);
+  const wrapper = fs.readFileSync(path.join(base, 'bin', 'chaldlauncher'), 'utf8');
+  assert.match(wrapper, /exec .*ChaldLauncher\.AppImage" "\$@"/);
+  assert.equal(prog.at(-1), 100);
+  assert.ok(prog.every((v, i) => i === 0 || v >= prog[i - 1]));
+});
+
+test('Linux: обновление заменяет папку целиком, старый install.sh узнаётся', async () => {
+  const payloadDir = tmp('lpayload-');
+  const { data: v1 } = makeLinuxPayload(payloadDir, 'v1');
+  const { data: v2 } = makeLinuxPayload(payloadDir, 'v2', '2.0.0');
+  const { env } = fakeLinuxEnv(payloadDir);
+  const target = path.join(tmp('lt-'), 'ChaldLauncher');
+  const o = { dir: target, desktopShortcut: false, startMenuShortcut: false };
+  await setup.install(o, env);
+  fs.writeFileSync(path.join(target, 'stale.txt'), 'x');
+  await setup.install(o, env);
+  assert.ok(fs.readFileSync(path.join(target, 'ChaldLauncher.AppImage')).equals(v2));
+  assert.ok(!v1.equals(v2));
+  assert.ok(!fs.existsSync(path.join(target, 'stale.txt')));
+  assert.equal(setup.readMarker(target).version, '2.0.0');
+
+  // Preexisting install.sh copy has no marker — it still must be replaced.
+  const legacy = path.join(tmp('lt-'), 'legacy');
+  fs.mkdirSync(legacy, { recursive: true });
+  fs.writeFileSync(path.join(legacy, 'ChaldLauncher.AppImage'), 'old');
+  await setup.install({ ...o, dir: legacy }, env);
+  assert.ok(fs.readFileSync(path.join(legacy, 'ChaldLauncher.AppImage')).equals(v2));
+});
+
+test('Linux: поиск существующей установки по XDG_DATA_HOME', () => {
+  const dataHome = tmp('xdg-');
+  const dir = path.join(dataHome, 'ChaldLauncher');
+  fs.mkdirSync(dir, { recursive: true });
+  assert.equal(linux.findLinuxInstall({ productName: 'ChaldLauncher' }, { XDG_DATA_HOME: dataHome }), null);
+  fs.writeFileSync(path.join(dir, linux.LINUX_MARKER), JSON.stringify({ version: '1.2.3' }));
+  assert.deepEqual(linux.findLinuxInstall({ productName: 'ChaldLauncher' }, { XDG_DATA_HOME: dataHome }), { dir, version: '1.2.3' });
+});
+
+test('Linux: сценарий удаления — корректный bash и кавычки в путях', () => {
+  const script = linux.buildLinuxUninstallScript('ChaldLauncher', "/tmp/с пробелом'и кавычкой");
+  const file = path.join(tmp('un-'), 'uninstall.sh');
+  fs.writeFileSync(file, script);
+  execFileSync('bash', ['-n', file]);
+  assert.match(script, /DIR='\/tmp\/с пробелом'\\''и кавычкой'/);
+  assert.match(script, /rm -rf -- "\$DIR"/);
+  const entry = linux.desktopEntry({ productName: 'ChaldLauncher', publisher: 'Chald Studio' }, '/tmp/с пробелом/ChaldLauncher.AppImage', '/tmp/с пробелом');
+  assert.match(entry, /^Exec="\/tmp\/с пробелом\/ChaldLauncher.AppImage" --password-store=gnome-libsecret$/m);
 });

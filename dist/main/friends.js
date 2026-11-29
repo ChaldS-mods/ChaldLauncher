@@ -127,9 +127,9 @@ class FriendsService {
             peer: r?.peer ?? null,
         };
     }
-    /** The login is the Chald ID: both fields carry the same name. */
-    async registerAccount(login, password, mcUuid, mcName) {
-        const body = { login, password, mcUuid, mcName, chaldId: login };
+    /** Register with a custom login; the Chald ID defaults to the same value. */
+    async registerAccount(login, password, mcUuid, mcName, chaldId = login) {
+        const body = { login, password, mcUuid, mcName, chaldId };
         const data = await this.request('POST', '/chaldfriends/v1/auth/register', body, false);
         this.adoptSession(data);
         return data;

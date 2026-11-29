@@ -2,3 +2,6 @@ node_modules
 dist
 release
 payload/*.chpk
+payload/*.AppImage
+payload/icon.png
+payload/meta.json
