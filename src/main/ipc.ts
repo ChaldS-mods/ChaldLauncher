@@ -395,6 +395,13 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     const { gameDir, loader } = await gameDirOf(id);
     return listContent(gameDir, kind, loader);
   });
+  handle('content:openFolder', async (arg) => {
+    const { id, kind } = z.object({ id: instanceIdSchema, kind: kindArg }).parse(arg);
+    const dir = path.join((await gameDirOf(id)).gameDir, kind);
+    await fsp.mkdir(dir, { recursive: true });
+    const err = await shell.openPath(dir);
+    if (err) throw new AppError('OPEN_FAILED', err);
+  });
   handle('content:toggle', async (arg) => {
     const { id, kind, file } = z.object({ id: instanceIdSchema, kind: kindArg, file: fileNameSchema }).parse(arg);
     if (s.games.activeIds().has(id)) throw new AppError('BUSY', 'Останови игру, чтобы менять файлы');

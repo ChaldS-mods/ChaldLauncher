@@ -420,6 +420,14 @@ function registerIpc(s, trustedOrigins, extra) {
         const { gameDir, loader } = await gameDirOf(id);
         return (0, content_1.listContent)(gameDir, kind, loader);
     });
+    handle('content:openFolder', async (arg) => {
+        const { id, kind } = zod_1.z.object({ id: schemas_1.instanceIdSchema, kind: kindArg }).parse(arg);
+        const dir = path.join((await gameDirOf(id)).gameDir, kind);
+        await fsp.mkdir(dir, { recursive: true });
+        const err = await electron_1.shell.openPath(dir);
+        if (err)
+            throw new errors_1.AppError('OPEN_FAILED', err);
+    });
     handle('content:toggle', async (arg) => {
         const { id, kind, file } = zod_1.z.object({ id: schemas_1.instanceIdSchema, kind: kindArg, file: schemas_1.fileNameSchema }).parse(arg);
         if (s.games.activeIds().has(id))

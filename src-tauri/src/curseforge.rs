@@ -467,8 +467,7 @@ pub fn open_page(slug: &str) -> AppResult<()> {
         return Err(AppError::new("BAD_ARGUMENT", "Некорректная ссылка на проект"));
     }
     let segment = "mc-mods"; // renderer doesn't pass kind for curseforge:openPage in ipc currently
-    open::that(format!("https://www.curseforge.com/minecraft/{segment}/{}", urlencoding::encode(slug)))
-        .map_err(|e| AppError::new("OPEN_FAILED", e.to_string()))?;
+    crate::desktop::open(format!("https://www.curseforge.com/minecraft/{segment}/{}", urlencoding::encode(slug)))?;
     Ok(())
 }
 

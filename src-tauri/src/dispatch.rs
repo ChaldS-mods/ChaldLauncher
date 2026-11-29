@@ -75,7 +75,7 @@ fn open_instance_folder(state: &AppState, arg: &Value) -> AppResult<()> {
     let settings = state.settings.get()?;
     let root = paths::instances_root(&state.data_dir, &settings.instances_dir);
     let dir = paths::resolve_inside(&root, &[id])?;
-    open::that(&dir)?;
+    crate::desktop::open_folder(&dir)?;
     Ok(())
 }
 
@@ -181,7 +181,7 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
             if parsed.scheme() != "https" {
                 return Err(AppError::new("INVALID_ARGS", "Разрешены только https-ссылки"));
             }
-            open::that(parsed.as_str())?;
+            crate::desktop::open(parsed.as_str())?;
             Ok(Value::Null)
         }
 
@@ -536,7 +536,7 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
             Ok(Value::Null)
         }
         "servers:openFolder" => {
-            open::that(state.servers.folder_of(as_str(&arg, "id")?)?)?;
+            crate::desktop::open_folder(state.servers.folder_of(as_str(&arg, "id")?)?)?;
             Ok(Value::Null)
         }
         "servers:configFiles" => Ok(json!(state.servers.config_files(as_str(&arg, "id")?)?)),
@@ -1028,7 +1028,7 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
             let game_dir = instances::game_dir_of(&state.data_dir, &settings, id)?;
             let dir = game_dir.join(if kind == "mods" { "mods" } else { "resourcepacks" });
             std::fs::create_dir_all(&dir)?;
-            open::that(&dir)?;
+            crate::desktop::open_folder(&dir)?;
             Ok(Value::Null)
         }
 

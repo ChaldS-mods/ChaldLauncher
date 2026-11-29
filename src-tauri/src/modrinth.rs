@@ -1279,8 +1279,7 @@ pub fn open_page(kind: &str, slug: &str) -> AppResult<()> {
         "datapack" => "datapack",
         _ => "mod",
     };
-    open::that(format!("https://modrinth.com/{segment}/{slug}"))
-        .map_err(|e| AppError::new("OPEN_FAILED", e.to_string()))?;
+    crate::desktop::open(format!("https://modrinth.com/{segment}/{slug}"))?;
     Ok(())
 }
 

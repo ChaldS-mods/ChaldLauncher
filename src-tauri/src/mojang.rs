@@ -329,7 +329,7 @@ pub async fn launch(game: &str, server: Option<(String, String, i64)>) -> AppRes
                 })?;
                 uri = bedrock_uri(Some(&s));
             }
-            open::that(&uri).map_err(|e| AppError::new("MOJANG_LAUNCH_FAILED", e.to_string()))?;
+            crate::desktop::open(&uri).map_err(|e| AppError::new("MOJANG_LAUNCH_FAILED", e.message))?;
             return Ok(());
         }
         // Dungeons and Legends are started from the official Minecraft Launcher
@@ -380,7 +380,7 @@ pub async fn open_store(game: &str) -> AppResult<()> {
     if !MOJANG_GAMES.contains(&game) {
         return Err(AppError::new("INVALID_ARGS", "Неизвестная игра"));
     }
-    open::that(store_uri(game)).map_err(|e| AppError::new("MOJANG_STORE_FAILED", e.to_string()))?;
+    crate::desktop::open(store_uri(game)).map_err(|e| AppError::new("MOJANG_STORE_FAILED", e.message))?;
     Ok(())
 }
 

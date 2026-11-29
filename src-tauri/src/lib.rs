@@ -10,6 +10,7 @@ mod forge;
 mod friends;
 mod game;
 mod java;
+mod desktop;
 mod discord;
 mod dns;
 mod download;
