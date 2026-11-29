@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use crate::curseforge;
-use crate::download::{download_file, download_file_uncached, is_file_valid, DownloadSpec};
+use crate::download::{download_file, download_file_uncached, is_file_valid, repair_files_uncached_urls, DownloadSpec};
 use crate::errors::{AppError, AppResult};
 use crate::game;
 use crate::instances;
@@ -1793,20 +1793,25 @@ async fn apply_pack_plan(
     // Overrides are extracted after the downloads and may overwrite a mod with an incomplete
     // copy. Re-check every pack file with its checksum and fetch the broken ones again.
     emit_pack_progress(app, op_key, Some(&instance_id), "Проверяю файлы сборки…", Some(0.96), "running", None);
-    let mut specs = Vec::with_capacity(plan.files.len());
+    // Keep every mirror: the first URL may be dead while the second one served the file during the
+    // initial download. Limiting the repair to `urls.first()` used to fail the whole install.
+    let mut repair_items = Vec::with_capacity(plan.files.len());
     for item in &plan.files {
         let parts: Vec<&str> = item.rel.split('/').collect();
         let refs: Vec<&str> = parts.iter().map(|s| *s).collect();
-        specs.push(DownloadSpec {
-            url: item.urls.first().cloned().unwrap_or_default(),
-            dest: resolve_inside(&game_dir, &refs)?,
-            sha1: Some(item.sha1.clone()),
-            sha256: None,
-            size: item.size,
-            purpose: "Файл сборки".to_string(),
-        });
+        repair_items.push((
+            item.urls.clone(),
+            DownloadSpec {
+                url: item.urls.first().cloned().unwrap_or_default(),
+                dest: resolve_inside(&game_dir, &refs)?,
+                sha1: Some(item.sha1.clone()),
+                sha256: None,
+                size: item.size,
+                purpose: "Файл сборки".to_string(),
+            },
+        ));
     }
-    crate::download::repair_files_uncached(&specs).await?;
+    repair_files_uncached_urls(repair_items).await?;
     crate::download::verify_mods_dir_async(&game_dir).await?;
 
     emit_pack_progress(
@@ -1891,17 +1896,23 @@ pub async fn install_pack(
     match result {
         Ok(id) => Ok(Some(id)),
         Err(error) => {
-            if let Some(id) = instance_id.take() {
-                if let Ok(settings) = state.settings.get() {
-                    let _ = instances::remove(&state.data_dir, &settings, &json!({ "id": id, "confirm": true }));
-                }
-            }
+            // Keep the partially installed instance. Deleting it here used to throw away every
+            // file that had already been downloaded because of one bad mirror or checksum.
+            let _ = instance_id.take();
             let cancelled = cancel.load(Ordering::SeqCst) || error.code == "CANCELLED";
             if cancelled {
                 emit_pack_progress(app, project_id, None, "Установка сборки отменена", None, "cancelled", None);
                 Ok(None)
             } else {
-                emit_pack_progress(app, project_id, None, &format!("Не удалось установить «{title}»"), None, "error", Some(error.message.clone()));
+                emit_pack_progress(
+                    app,
+                    project_id,
+                    None,
+                    &format!("Не удалось установить «{title}». Файлы сохранены — можно повторить установку или нажать «Починить сборку»"),
+                    None,
+                    "error",
+                    Some(error.message.clone()),
+                );
                 Err(error)
             }
         }
@@ -1947,17 +1958,23 @@ pub async fn install_local_pack(
     match result {
         Ok(id) => Ok(Some(id)),
         Err(error) => {
-            if let Some(id) = instance_id.take() {
-                if let Ok(settings) = state.settings.get() {
-                    let _ = instances::remove(&state.data_dir, &settings, &json!({ "id": id, "confirm": true }));
-                }
-            }
+            // Do not remove a half-imported instance: the already downloaded files are useful for
+            // a retry and belong to the player once we created them.
+            let _ = instance_id.take();
             let cancelled = cancel.load(Ordering::SeqCst) || error.code == "CANCELLED";
             if cancelled {
                 emit_pack_progress(app, &op_key, None, "Импорт сборки отменён", None, "cancelled", None);
                 Ok(None)
             } else {
-                emit_pack_progress(app, &op_key, None, &format!("Не удалось импортировать «{title}»"), None, "error", Some(error.message.clone()));
+                emit_pack_progress(
+                    app,
+                    &op_key,
+                    None,
+                    &format!("Не удалось импортировать «{title}». Файлы сохранены — можно повторить импорт или нажать «Починить сборку»"),
+                    None,
+                    "error",
+                    Some(error.message.clone()),
+                );
                 Err(error)
             }
         }

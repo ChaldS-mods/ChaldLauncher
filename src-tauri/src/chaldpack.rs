@@ -419,17 +419,21 @@ pub async fn run_import(
     match result {
         Ok(id) => Ok(Some(id)),
         Err(error) => {
-            if let Some(id) = instance_id.take() {
-                let settings = state.settings.get().ok();
-                if let Some(settings) = settings {
-                    let _ = instances::remove(&state.data_dir, &settings, &json!({ "id": id, "confirm": true }));
-                }
-            }
+            // Keep the files on disk: the player can retry the import or repair the instance.
+            let _ = instance_id.take();
             if error.code == "CANCELLED" || cancel.load(Ordering::SeqCst) {
                 emit_pack(app, &op_id, None, "Импорт отменён", None, "cancelled", None);
                 Ok(None)
             } else {
-                emit_pack(app, &op_id, None, &format!("Не удалось импортировать «{}»", pending.manifest.name), None, "error", Some(error.message.clone()));
+                emit_pack(
+                    app,
+                    &op_id,
+                    None,
+                    &format!("Не удалось импортировать «{}». Файлы сохранены — можно повторить импорт или нажать «Починить сборку»", pending.manifest.name),
+                    None,
+                    "error",
+                    Some(error.message.clone()),
+                );
                 Err(error)
             }
         }

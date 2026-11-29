@@ -1177,17 +1177,23 @@ pub async fn install_pack(
     match result {
         Ok(id) => Ok(Some(id)),
         Err(error) => {
-            if let Some(id) = instance_id.take() {
-                if let Ok(settings) = state.settings.get() {
-                    let _ = instances::remove(&state.data_dir, &settings, &json!({ "id": id, "confirm": true }));
-                }
-            }
+            // A single bad file must not erase everything we already downloaded.
+            let _ = instance_id.take();
             let cancelled = cancel.load(Ordering::SeqCst) || error.code == "CANCELLED";
             if cancelled {
                 emit_cf_pack(app, mod_id, file_id, None, "Установка сборки отменена", None, "cancelled", None);
                 Ok(None)
             } else {
-                emit_cf_pack(app, mod_id, file_id, None, &format!("Не удалось установить «{title}»"), None, "error", Some(error.message.clone()));
+                emit_cf_pack(
+                    app,
+                    mod_id,
+                    file_id,
+                    None,
+                    &format!("Не удалось установить «{title}». Файлы сохранены — можно повторить установку или нажать «Починить сборку»"),
+                    None,
+                    "error",
+                    Some(error.message.clone()),
+                );
                 Err(error)
             }
         }

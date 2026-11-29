@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -448,30 +448,62 @@ pub async fn repair_files_uncached(specs: &[DownloadSpec]) -> AppResult<()> {
 }
 
 async fn repair_files_mode(specs: &[DownloadSpec], mode: CacheMode) -> AppResult<()> {
-    let mut broken = invalid_specs(specs).await;
+    let items: Vec<(Vec<String>, DownloadSpec)> = specs.iter()
+        .map(|spec| (vec![spec.url.clone()], spec.clone()))
+        .collect();
+    repair_items_mode(items, mode).await
+}
+
+/// Same repair with alternate mirrors for each file. Used for modpack files: the first URL may be
+/// a dead mirror even though another one worked during the initial download.
+pub async fn repair_files_uncached_urls(items: Vec<(Vec<String>, DownloadSpec)>) -> AppResult<()> {
+    repair_items_mode(items, CacheMode::Never).await
+}
+
+async fn repair_items_mode(items: Vec<(Vec<String>, DownloadSpec)>, mode: CacheMode) -> AppResult<()> {
+    let specs: Vec<DownloadSpec> = items.iter().map(|(_, spec)| spec.clone()).collect();
+    let mut broken = invalid_specs(&specs).await;
     if broken.is_empty() {
         return Ok(());
     }
-    // Do not let a cached copy of an overwritten file hide the corruption.
-    for spec in &broken {
-        let _ = tokio::fs::remove_file(&spec.dest).await;
-    }
+    // Never delete an existing file before we know we can replace it. Downloads are staged in a
+    // temp file and moved into place only after the checksum passes, so a failed re-download must
+    // leave the player's files exactly as they were instead of wiping the whole pack.
     let mut attempts = 0;
     loop {
-        download_all_mode(std::mem::take(&mut broken), mode).await?;
-        broken = invalid_specs(specs).await;
+        let broken_dest: HashSet<PathBuf> = broken.iter().map(|spec| spec.dest.clone()).collect();
+        let retry: Vec<_> = items.iter()
+            .filter(|(_, spec)| broken_dest.contains(&spec.dest))
+            .cloned()
+            .collect();
+        // Individual failures are reported by the validation pass below; do not abort the whole
+        // batch on the first dead mirror.
+        let _ = download_pool(retry, |(urls, spec)| async move {
+            for url in urls {
+                let mut attempt = spec.clone();
+                attempt.url = url;
+                if download_file_inner(&attempt, None, mode, |_| {}).await.is_ok() {
+                    return Ok(());
+                }
+            }
+            Ok(())
+        }).await;
+        broken = invalid_specs(&specs).await;
         if broken.is_empty() {
             return Ok(());
         }
         attempts += 1;
         if attempts >= 2 {
-            return Err(AppError::new(
-                "INCOMPLETE_FILE",
-                format!("Не удалось докачать {} файл(ов) сборки", broken.len()),
-            ));
-        }
-        for spec in &broken {
-            let _ = tokio::fs::remove_file(&spec.dest).await;
+            let names: Vec<String> = broken.iter()
+                .take(5)
+                .map(|spec| spec.dest.file_name().unwrap_or_default().to_string_lossy().into_owned())
+                .collect();
+            let mut message = format!("Не удалось докачать {} файл(ов) сборки", broken.len());
+            if !names.is_empty() {
+                message.push_str(&format!(": {}", names.join(", ")));
+            }
+            message.push_str(". Файлы на диске сохранены");
+            return Err(AppError::new("INCOMPLETE_FILE", message));
         }
     }
 }
@@ -1389,6 +1421,57 @@ mod tests {
         repair_files(std::slice::from_ref(&spec)).await.unwrap();
         assert_eq!(std::fs::read(&spec.dest).unwrap(), payload);
         assert_eq!(hits.load(Ordering::SeqCst), 2);
+        set_download_options(threads, cache);
+    }
+
+    #[tokio::test]
+    async fn failed_repair_keeps_the_existing_file() {
+        let _guard = OPTIONS_LOCK.lock().unwrap();
+        let threads = download_concurrency();
+        let cache = cache_enabled();
+        set_download_options(threads, false);
+        let dir = tempfile::tempdir().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let url = test_server(b"wrong bytes from mirror", hits.clone());
+        let spec = DownloadSpec {
+            url,
+            dest: dir.path().join("mod.jar"),
+            sha1: Some(hash_file_from_bytes(b"expected bytes for mod")),
+            sha256: None,
+            size: Some(22),
+            purpose: "test".to_string(),
+        };
+        std::fs::write(&spec.dest, b"original bad bytes").unwrap();
+        assert!(repair_files(std::slice::from_ref(&spec)).await.is_err());
+        // A failed re-download must never delete what the player already had.
+        assert_eq!(std::fs::read(&spec.dest).unwrap(), b"original bad bytes");
+        set_download_options(threads, cache);
+    }
+
+    #[tokio::test]
+    async fn repair_tries_alternate_mirrors() {
+        let _guard = OPTIONS_LOCK.lock().unwrap();
+        let threads = download_concurrency();
+        let cache = cache_enabled();
+        set_download_options(threads, false);
+        let dir = tempfile::tempdir().unwrap();
+        let payload = b"the good mod bytes";
+        let dead_hits = Arc::new(AtomicUsize::new(0));
+        let good_hits = Arc::new(AtomicUsize::new(0));
+        let dead = test_server(b"a corrupted mirror", dead_hits.clone());
+        let good = test_server(payload, good_hits.clone());
+        let spec = DownloadSpec {
+            url: dead.clone(),
+            dest: dir.path().join("mod.jar"),
+            sha1: Some(hash_file_from_bytes(payload)),
+            sha256: None,
+            size: Some(payload.len() as u64),
+            purpose: "test".to_string(),
+        };
+        std::fs::write(&spec.dest, b"bad").unwrap();
+        repair_files_uncached_urls(vec![(vec![dead, good], spec.clone())]).await.unwrap();
+        assert_eq!(std::fs::read(&spec.dest).unwrap(), payload);
+        assert!(good_hits.load(Ordering::SeqCst) > 0);
         set_download_options(threads, cache);
     }
 
