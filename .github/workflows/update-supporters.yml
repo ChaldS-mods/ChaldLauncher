@@ -57,9 +57,15 @@ jobs:
               missing=1
             fi
           done
-          [ "$missing" -eq 0 ]
+          if [ "$missing" -ne 0 ]; then
+            echo "::warning::Обновление поддержавших пропущено: не заданы все секреты CloudTips/GH_PAT."
+            echo "SKIP_UPDATE=1" >> "$GITHUB_ENV"
+          else
+            echo "SKIP_UPDATE=0" >> "$GITHUB_ENV"
+          fi
 
       - name: Write temporary CloudTips config
+        if: env.SKIP_UPDATE != '1'
         env:
           ACCESS: ${{ secrets.CLOUDTIPS_ACCESS_TOKEN }}
           REFRESH: ${{ secrets.CLOUDTIPS_REFRESH_TOKEN }}
@@ -77,12 +83,14 @@ jobs:
           '
 
       - name: Fetch donations
+        if: env.SKIP_UPDATE != '1'
         env:
           CLOUDTIPS_SINCE: ${{ vars.CLOUDTIPS_SINCE }}
           CLOUDTIPS_INCLUDE_ANONYMOUS: ${{ vars.CLOUDTIPS_INCLUDE_ANONYMOUS }}
         run: npm run update:supporters
 
       - name: Commit supporters data
+        if: env.SKIP_UPDATE != '1'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -97,6 +105,7 @@ jobs:
           fi
 
       - name: Save refreshed tokens back to secrets
+        if: env.SKIP_UPDATE != '1'
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           OLD_ACCESS: ${{ secrets.CLOUDTIPS_ACCESS_TOKEN }}
