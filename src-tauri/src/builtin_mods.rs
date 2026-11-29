@@ -18,14 +18,14 @@ pub struct BuiltinMod {
 
 pub const BUILTIN_MODS: &[BuiltinMod] = &[BuiltinMod {
     id: "chaldhud",
-    file: "chaldhud-1.3.0.jar",
+    file: "chaldhud-1.3.1.jar",
     mc_version: "1.21.1",
     loader: "neoforge",
     min_loader_version: "21.1.233",
-    url: "https://github.com/ChaldS-mods/ChaldLauncher/releases/download/v1.1.3/chaldhud-1.3.0.jar",
-    sha1: "fe987cf016f1599f464d3f73ab0ac436eccba2c9",
-    sha256: "0208cc664e6d01bcd43f73d3dda7ba1d8cb6bd569735123f4dc1d8c372894045",
-    size: 108_181,
+    url: "https://github.com/ChaldS-mods/ChaldLauncher/releases/download/v1.1.3/chaldhud-1.3.1.jar",
+    sha1: "ea2520fb6e5d2b041ce42affc197134a73c1ee17",
+    sha256: "0ca47be51a3ffc2da2821034e0c93bd1ecbdb6a9b6440a7bcd4369e6aed05667",
+    size: 108_642,
 }];
 
 pub fn for_target(
