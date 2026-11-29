@@ -53,7 +53,7 @@ jobs:
           missing=0
           for name in ACCESS REFRESH EXPIRES PAT; do
             if [ -z "${!name}" ]; then
-              echo "::error::Не задан секрет для $name. См. комментарий в начале workflow."
+              echo "::warning::Не задан секрет для $name. См. комментарий в начале workflow."
               missing=1
             fi
           done
