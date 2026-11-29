@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupportTicket, SupportTicketDetail } from '../../shared/types';
 import { call, errMsg } from '../api';
 import { Icon } from '../components/Icon';
+import { Markdown } from '../components/Markdown';
 import { ConfirmModal, Select, Skeleton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
@@ -81,9 +82,22 @@ const SUPPORT_CSS = `
 .sup-msg.mine { align-self:flex-end; border-color:var(--border-strong); background:var(--panel-hover); }
 .sup-msg.staff { border-color:color-mix(in srgb,var(--ok) 45%,transparent); }
 .sup-msg__meta { display:flex; gap:var(--s-2); flex-wrap:wrap; font-size:.76rem; color:var(--text-dim); margin-bottom:5px; }
-.sup-msg__body { white-space:pre-wrap; word-break:break-word; }
+.sup-msg__body { word-break:break-word; }
+.sup-msg__body .md p { margin:0 0 6px; }
+.sup-msg__body .md p:last-child { margin-bottom:0; }
+.sup-msg__body .md a { color:var(--accent); text-decoration:underline; }
+.sup-msg__body .md ul, .sup-msg__body .md ol { margin:4px 0; padding-left:20px; }
+.sup-msg__body .md li { margin:2px 0; }
+.sup-msg__body .md blockquote { margin:4px 0; padding-left:10px; border-left:2px solid var(--accent); color:var(--text-dim); }
+.sup-msg__body .md code { font-family:var(--font-mono); font-size:.9em; padding:1px 4px; border-radius:4px; background:var(--bg-deep); }
+.sup-msg__body .md pre { margin:6px 0; padding:8px 10px; overflow-x:auto; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-deep); }
+.sup-msg__body .md pre code { padding:0; background:none; }
+.sup-msg__body .md-table { overflow-x:auto; }
+.sup-msg__body .md-table table { border-collapse:collapse; margin:6px 0; font-size:.9em; }
+.sup-msg__body .md-table th, .sup-msg__body .md-table td { padding:4px 8px; border:1px solid var(--border); }
 .sup-compose { display:flex; gap:var(--s-2); align-items:flex-end; margin-top:var(--s-3); }
 .sup-compose textarea { flex:1; min-width:0; resize:vertical; min-height:60px; }
+.sup-hint { margin:5px 0 0; font-size:.76rem; color:var(--text-faint); }
 .sup-empty { padding:var(--s-5); text-align:center; color:var(--text-dim); border:1px dashed var(--border); border-radius:var(--r-md); }
 .sup-error { color:var(--danger); font-size:.86rem; margin:var(--s-2) 0; }
 .sup-link { background:none; border:0; padding:0; color:var(--accent); text-decoration:underline; cursor:pointer; font:inherit; }
@@ -158,6 +172,7 @@ export function SupportPage() {
   }, [hasSession, view, openTicket, loadTickets]);
 
   const create = async () => {
+    if (busy) return;
     if (subject.trim().length < 3 || !message.trim()) {
       setError(t('support.fillAll'));
       return;
@@ -180,7 +195,7 @@ export function SupportPage() {
 
   const send = async () => {
     const id = activeId.current;
-    if (!id || !reply.trim()) return;
+    if (busy || !id || !reply.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -291,7 +306,14 @@ export function SupportPage() {
                 </label>
                 <label>
                   {t('support.message')}
-                  <textarea value={message} maxLength={4000} onChange={(e) => setMessage(e.target.value)} placeholder={t('support.messageHint')} />
+                  <textarea
+                    value={message}
+                    maxLength={4000}
+                    onChange={(e) => setMessage(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void create(); } }}
+                    placeholder={t('support.messageHint')}
+                  />
+                  <p className="sup-hint">{t('support.markdownHint')}</p>
                 </label>
                 {error && <p className="sup-error" role="alert">{error}</p>}
                 <div className="sup-actions">
@@ -332,17 +354,24 @@ export function SupportPage() {
                             <strong>{m.mine ? t('support.you') : (m.senderName || t('support.agent'))}</strong>
                             <span>{time(m.createdAt)}</span>
                           </div>
-                          <div className="sup-msg__body">{m.body}</div>
+                          <div className="sup-msg__body"><Markdown text={m.body} /></div>
                         </div>
                       ))}
                     </div>
                     {error && <p className="sup-error" role="alert">{error}</p>}
                     <div className="sup-compose">
-                      <textarea value={reply} maxLength={4000} onChange={(e) => setReply(e.target.value)} placeholder={t('support.replyPlaceholder')} />
+                      <textarea
+                        value={reply}
+                        maxLength={4000}
+                        onChange={(e) => setReply(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
+                        placeholder={t('support.replyPlaceholder')}
+                      />
                       <button className="btn btn--primary" type="button" disabled={busy || !reply.trim()} onClick={() => void send()}>
                         <Icon name="send" size={16} /> {t('support.send')}
                       </button>
                     </div>
+                    <p className="sup-hint">{t('support.markdownHint')}</p>
                   </>
                 )}
               </>

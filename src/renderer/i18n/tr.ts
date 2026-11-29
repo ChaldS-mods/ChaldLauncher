@@ -1073,4 +1073,5 @@ export const tr: Messages = {
   "support.priority.urgent": "Acil",
   "game.manualCloseError": "Oyun elle kapatıldı — hata olarak sayılır",
   "settings.dontShowRepairMenu": "Derleme onarım menüsünü gösterme",
+  "support.markdownHint": "Markdown desteklenir · Enter gönderir, Shift+Enter yeni satır açar",
 };

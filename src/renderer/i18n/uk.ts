@@ -1073,4 +1073,5 @@ export const uk: Messages = {
   "support.priority.urgent": "Терміновий",
   "game.manualCloseError": "Гру завершено вручну — вважається помилкою",
   "settings.dontShowRepairMenu": "Не показувати меню відновлення збірки",
+  "support.markdownHint": "Підтримується Markdown · Enter — надіслати, Shift+Enter — новий рядок",
 };

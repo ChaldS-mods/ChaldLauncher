@@ -1073,4 +1073,5 @@ export const ky: Messages = {
   "support.priority.urgent": "Шашылыш",
   "game.manualCloseError": "Оюн кол менен жабылды — ката деп эсептелет",
   "settings.dontShowRepairMenu": "Курашты оңдоо менюсун көрсөтпөө",
+  "support.markdownHint": "Markdown колдоосу бар · Enter — жөнөтүү, Shift+Enter — жаңы сап",
 };

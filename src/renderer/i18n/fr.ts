@@ -1073,4 +1073,5 @@ export const fr: Messages = {
   "support.priority.urgent": "Urgente",
   "game.manualCloseError": "Le jeu a été fermé manuellement — considéré comme une erreur",
   "settings.dontShowRepairMenu": "Ne pas afficher le menu de réparation du build",
+  "support.markdownHint": "Markdown pris en charge · Entrée pour envoyer, Maj+Entrée pour un saut de ligne",
 };

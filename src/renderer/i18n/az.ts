@@ -1073,4 +1073,5 @@ export const az: Messages = {
   "support.priority.urgent": "Təcili",
   "game.manualCloseError": "Oyun əl ilə bağlandı — xəta hesab olunur",
   "settings.dontShowRepairMenu": "Yığmanın təmiri menyusunu göstərmə",
+  "support.markdownHint": "Markdown dəstəklənir · Enter — göndər, Shift+Enter — yeni sətir",
 };

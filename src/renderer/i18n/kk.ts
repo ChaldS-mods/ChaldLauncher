@@ -1073,4 +1073,5 @@ export const kk: Messages = {
   "support.priority.urgent": "Шұғыл",
   "game.manualCloseError": "Ойын қолмен жабылды — қате деп саналады",
   "settings.dontShowRepairMenu": "Құрастыруды жөндеу мәзірін көрсетпеу",
+  "support.markdownHint": "Markdown қолдауы бар · Enter — жіберу, Shift+Enter — жаңа жол",
 };

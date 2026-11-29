@@ -1073,4 +1073,5 @@ export const uz: Messages = {
   "support.priority.urgent": "Shoshilinch",
   "game.manualCloseError": "O'yin qo'lda yopildi — xato deb hisoblanadi",
   "settings.dontShowRepairMenu": "Yig'ishni tuzatish menyusini ko'rsatma",
+  "support.markdownHint": "Markdown qo'llab-quvvatlanadi · Enter — yuborish, Shift+Enter — yangi satr",
 };

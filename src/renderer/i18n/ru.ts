@@ -1133,4 +1133,5 @@ export const ru: Messages = {
   "support.priority.urgent": "Срочный",
   "game.manualCloseError": "Игра закрыта вручную — считается ошибкой",
   "settings.dontShowRepairMenu": "Не показывать меню починки сборки",
+  "support.markdownHint": "Поддерживается Markdown · Enter — отправить, Shift+Enter — новая строка",
 };

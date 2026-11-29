@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 /**
  * Small, safe Markdown renderer for Modrinth descriptions and changelogs.
@@ -22,7 +22,7 @@ function cleanLine(text: string): string {
     .replace(/<\/?[a-zA-Z][^>]*>/g, ''); // any other raw HTML
 }
 
-const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\[[^\]\n]+\]\([^)\s]+(?:\s+"[^"]*")?\))|(\*[^*\s][^*\n]*\*)/g;
+const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\[[^\]\n]+\]\([^)\s]+(?:\s+"[^"]*")?\))|(\*[^*\s][^*\n]*\*)|(~~[^~\n]+~~)/g;
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -35,6 +35,7 @@ function inline(text: string, key: string): ReactNode[] {
     const k = `${key}-${n++}`;
     if (m[1]) out.push(<code key={k}>{tok.slice(1, -1)}</code>);
     else if (m[2] || m[3]) out.push(<strong key={k}>{tok.slice(2, -2)}</strong>);
+    else if (m[6]) out.push(<s key={k}>{tok.slice(2, -2)}</s>);
     else if (m[4]) {
       const mm = /^\[([^\]]+)\]\(([^)\s]+)/.exec(tok);
       const href = mm ? httpsHref(mm[2]!) : null;
@@ -127,7 +128,14 @@ export function Markdown({ text }: { text: string }) {
     const para: string[] = [];
     while (i < lines.length && lines[i]!.trim() !== '' && !/^\s*(```|#{1,6}\s|[-*+]\s|\d+[.)]\s|>)/.test(lines[i]!)) para.push(lines[i++]!.trim());
     if (para.length === 0) { para.push(line.trim()); i++; }
-    blocks.push(<p key={key}>{inline(para.join(' '), key)}</p>);
+    // Keep Shift+Enter line breaks inside a paragraph instead of collapsing them into spaces.
+    blocks.push(
+      <p key={key}>
+        {para.map((line, li) => (
+          <Fragment key={`${key}-${li}`}>{li > 0 && <br />}{inline(line, `${key}-${li}`)}</Fragment>
+        ))}
+      </p>,
+    );
   }
   return <div className="md">{blocks}</div>;
 }

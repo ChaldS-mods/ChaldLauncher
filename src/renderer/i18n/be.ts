@@ -1073,4 +1073,5 @@ export const be: Messages = {
   "support.priority.urgent": "Тэрміновы",
   "game.manualCloseError": "Гульня закрыта ўручную — лічыцца памылкай",
   "settings.dontShowRepairMenu": "Не паказваць меню рамонту зборкі",
+  "support.markdownHint": "Падтрымліваецца Markdown · Enter — адправіць, Shift+Enter — новы радок",
 };
