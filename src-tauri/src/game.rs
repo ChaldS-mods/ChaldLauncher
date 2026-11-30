@@ -245,15 +245,9 @@ impl GameManager {
             running.lock().unwrap().remove(&id);
             let expected_stop = stopped_by_launcher.lock().unwrap().remove(&id);
             let code = status.and_then(|status| status.code());
-            // Closing the Minecraft window by hand returns code 0. The launcher did not ask for it,
-            // so report it as an error instead of a clean exit.
-            let manual_close = !expected_stop && code == Some(0);
-            // A stop requested by the launcher is never reported as a crash, even if the OS returns a non-zero kill code.
-            let crashed = if expected_stop {
-                false
-            } else {
-                manual_close || code.map(|code| code != 0).unwrap_or(true)
-            };
+            // Closing the Minecraft window by hand returns code 0. It is a clean exit, not a crash:
+            // the renderer uses `reason: manual` to suppress the error toast and the repair offer.
+            let (crashed, manual_close) = classify_game_exit(expected_stop, code);
             push_log(
                 &logs,
                 &app,
@@ -265,7 +259,7 @@ impl GameManager {
                     &logs,
                     &app,
                     &id,
-                    "[launcher] ОШИБКА: игра закрыта вручную (не кнопкой «Стоп»). Считаем завершение ошибочным.".to_string(),
+                    "[launcher] игра закрыта вручную (не кнопкой «Стоп») — чистое завершение.".to_string(),
                 );
             }
             let mut payload = json!({
@@ -332,6 +326,16 @@ fn pipe<R: Read + Send + 'static>(app: AppHandle, logs: Logs, id: String, stream
     });
 }
 
+/// Классификация завершения игрового процесса. Ручное закрытие — чистое завершение, не краш.
+fn classify_game_exit(expected_stop: bool, code: Option<i32>) -> (bool, bool) {
+    if expected_stop {
+        return (false, false);
+    }
+    let manual = code == Some(0);
+    let crashed = code.map(|code| code != 0).unwrap_or(true);
+    (crashed, manual)
+}
+
 /// Игра запущена/остановлена: отражаем это в статусе Discord и у друзей.
 fn track_presence(app: &AppHandle, payload: &Value) {
     use tauri::Manager;
@@ -352,5 +356,28 @@ fn track_presence(app: &AppHandle, payload: &Value) {
             since_ms: chrono::Utc::now().timestamp_millis(),
         });
         state.friends.set_presence("game", &meta.name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_game_exit;
+
+    #[test]
+    fn manual_close_is_a_clean_exit() {
+        assert_eq!(classify_game_exit(false, Some(0)), (false, true));
+    }
+
+    #[test]
+    fn non_zero_exit_and_missing_status_are_crashes() {
+        assert_eq!(classify_game_exit(false, Some(1)), (true, false));
+        assert_eq!(classify_game_exit(false, None), (true, false));
+    }
+
+    #[test]
+    fn launcher_stop_is_never_a_crash() {
+        assert_eq!(classify_game_exit(true, Some(0)), (false, false));
+        assert_eq!(classify_game_exit(true, Some(1)), (false, false));
+        assert_eq!(classify_game_exit(true, None), (false, false));
     }
 }

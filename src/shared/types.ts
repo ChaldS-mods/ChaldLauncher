@@ -301,7 +301,7 @@ export interface GameStatusEvent {
   serverId?: string;
   status: 'running' | 'exited' | 'crashed';
   exitCode: number | null;
-  /** The game window was closed by the user, not by the launcher's Stop button. */
+  /** The game window was closed by the user; still a clean exit, used to suppress crash repair UI. */
   reason?: 'manual';
 }
 

@@ -296,8 +296,10 @@ export const useStore = create<State>((set, get) => ({
         ops: Object.fromEntries(Object.entries(st.ops).filter(([, o]) => !(o.kind === 'launch' && o.instanceId === e.instanceId))),
       }));
       void get().refreshInstances();
+      // Closing the game window by hand is a clean exit: no error toast and no repair offer.
+      if (e.reason === 'manual') return;
       if (e.status === 'crashed') {
-        get().toast('error', e.reason === 'manual' ? t('game.manualCloseError') : `exit ${e.exitCode ?? '?'}`);
+        get().toast('error', `exit ${e.exitCode ?? '?'}`);
       }
       if (e.status === 'crashed' || e.status === 'exited') {
         // Minecraft writes the useful part into crash-reports/latest.log, not into stdout.

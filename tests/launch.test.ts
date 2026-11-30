@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { buildLaunchCommand, redact, splitArgs, type LaunchInput } from '../src/main/launchArgs';
+import { classifyGameExit } from '../src/shared/gameExit';
 import { mergeVersions, resolveLibraries, rulesAllow, type Platform, type VersionJson } from '../src/main/versionJson';
 
 const linux: Platform = { name: 'linux', arch: 'x64', version: '6.1' };
@@ -142,5 +143,19 @@ describe('mergeVersions / resolveLibraries', () => {
     expect(l).toHaveLength(1);
     expect(l[0]).toMatchObject({ native: true, extractExclude: ['META-INF/'] });
     expect(resolveLibraries(legacy, { platform: win, features: {} })[0]!.artifact.path).toBe('p/win64.jar');
+  });
+});
+
+describe('classifyGameExit', () => {
+  it('treats closing the game window as a clean manual exit', () => {
+    expect(classifyGameExit(false, 0, null)).toEqual({ crashed: false, manual: true });
+  });
+  it('treats non-zero exits and signals as crashes', () => {
+    expect(classifyGameExit(false, 1, null)).toEqual({ crashed: true, manual: false });
+    expect(classifyGameExit(false, null, 'SIGKILL')).toEqual({ crashed: true, manual: false });
+  });
+  it('never reports a launcher Stop as a crash', () => {
+    expect(classifyGameExit(true, 0, null)).toEqual({ crashed: false, manual: false });
+    expect(classifyGameExit(true, 1, null)).toEqual({ crashed: false, manual: false });
   });
 });
