@@ -54,6 +54,7 @@ interface SourceEntry {
   abs: string;
   size: number;
   mtime: number;
+  mtimeNs?: string;
   /** symlink target; absent for regular files */
   target?: string;
   isDir: boolean;
@@ -91,9 +92,9 @@ async function collectSource(
       continue;
     }
     if (!entry.isFile()) continue;
-    const stat = await fs.stat(abs).catch(() => null);
+    const stat = await fs.stat(abs, { bigint: true }).catch(() => null);
     if (!stat) continue;
-    out.push({ rel, abs, size: stat.size, mtime: stat.mtimeMs, isDir: false });
+    out.push({ rel, abs, size: Number(stat.size), mtime: Number(stat.mtimeMs), mtimeNs: stat.mtimeNs.toString(), isDir: false });
   }
   return out;
 }
@@ -113,12 +114,20 @@ async function clearLinkAncestors(server: string, dst: string, files: Record<str
   }
 }
 
-const sameDst = (entry: SyncEntry | undefined, stat: import('node:fs').Stats | null): boolean => {
+/** Prefer nanosecond stamps: a quick edit right after a copy can share the same millisecond. */
+function sameStamp(a: string | undefined, b: string | undefined, fallbackA: number, fallbackB: number): boolean {
+  if (a !== undefined && b !== undefined) {
+    try { return BigInt(a) === BigInt(b); } catch { /* malformed old manifest: fall back */ }
+  }
+  return fallbackA === fallbackB;
+}
+
+const sameDst = (entry: SyncEntry | undefined, stat: import('node:fs').BigIntStats | null): boolean => {
   if (!entry || !stat) return false;
   if (entry.target !== undefined) return stat.isSymbolicLink();
-  // Exact mtime (Node reports sub-millisecond precision on most filesystems): a quick edit
-  // right after the copy must not be mistaken for an untouched file.
-  return stat.isFile() && entry.dstSize === stat.size && entry.dstMtime === stat.mtimeMs;
+  if (!stat.isFile()) return false;
+  return entry.dstSize === Number(stat.size)
+    && sameStamp(entry.dstMtimeNs, stat.mtimeNs.toString(), entry.dstMtime, Number(stat.mtimeMs));
 };
 
 /**
@@ -150,9 +159,11 @@ export async function syncInstanceContentDetailed(gameDir: string, server: strin
     const top = item.rel.split('/')[0]!;
     const dst = resolveInside(server, ...item.rel.split('/'));
     const old = files[item.rel];
-    const current = await fs.lstat(dst).catch(() => null);
+    const current = await fs.lstat(dst, { bigint: true }).catch(() => null);
     const sourceSame = old !== undefined
-      && old.size === item.size && old.mtime === item.mtime && old.target === item.target;
+      && old.size === item.size
+      && sameStamp(old.mtimeNs, item.mtimeNs, old.mtime, item.mtime)
+      && old.target === item.target;
     const unchanged = sourceSame && sameDst(old, current);
 
     // An unchanged copy never needs to be written, even when the user asked to force-sync.
@@ -174,10 +185,11 @@ export async function syncInstanceContentDetailed(gameDir: string, server: strin
       files[item.rel] = { size: 0, mtime: 0, target: item.target, dstSize: 0, dstMtime: 0 };
     } else {
       await fs.copyFile(item.abs, dst);
-      const copied = await fs.stat(dst);
+      const copied = await fs.stat(dst, { bigint: true });
       files[item.rel] = {
         size: item.size, mtime: item.mtime,
-        dstSize: copied.size, dstMtime: copied.mtimeMs,
+        ...(item.mtimeNs ? { mtimeNs: item.mtimeNs } : {}),
+        dstSize: Number(copied.size), dstMtime: Number(copied.mtimeMs), dstMtimeNs: copied.mtimeNs.toString(),
       };
     }
     touched.add(top);
@@ -187,7 +199,7 @@ export async function syncInstanceContentDetailed(gameDir: string, server: strin
   for (const [rel, old] of Object.entries(files)) {
     if (present.has(rel)) continue;
     const dst = resolveInside(server, ...rel.split('/'));
-    const current = await fs.lstat(dst).catch(() => null);
+    const current = await fs.lstat(dst, { bigint: true }).catch(() => null);
     if (!current) { delete files[rel]; continue; }
     if (!force && !sameDst(old, current)) {
       result.preserved++;

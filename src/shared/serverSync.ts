@@ -41,10 +41,13 @@ export function isClientOnlyMod(name: string): boolean {
 export interface SyncEntry {
   size: number;
   mtime: number;
+  /** Nanosecond stamps: Windows filesystems can miss a quick edit within the same millisecond. */
+  mtimeNs?: string;
   /** symlink target; absent for regular files */
   target?: string;
   dstSize: number;
   dstMtime: number;
+  dstMtimeNs?: string;
 }
 
 export interface SyncManifest {
