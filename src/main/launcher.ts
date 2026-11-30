@@ -11,6 +11,7 @@ import { isVirtualAssetIndex, virtualAssetsDir, type AssetIndexData } from './le
 import { detectJava, downloadJava, javaMajor, pickJava } from './java';
 import { buildLaunchCommand, redact, splitArgs } from './launchArgs';
 import { countModJars, systemMemory } from './memory';
+import { securityJvmArgs } from './security';
 import { memoryWarning, recommendMemory } from '../shared/memory';
 import type { InstanceStore } from './instances';
 import { readJson } from './storage';
@@ -151,6 +152,17 @@ export class GameManager {
       javaAgent = injectorAgent(await ensureInjectorJar(dirs.runtime));
     }
 
+    // Never launch with a Log4j vulnerable to 4shell, and guard FreeType fonts
+    // from server resource packs (minecraft2shell) on every modern version.
+    const securityArgs = await securityJvmArgs({
+      runtimeDir: dirs.runtime,
+      mcVersion: version.inheritsFrom ?? version.id,
+      javaMajor: (await javaMajor(javaPath)) ?? requiredJava,
+      libraries: resolveLibraries(version, { platform, features: {} }),
+      signal,
+      onProgress: (label) => this.progress(id, label, null),
+    });
+
     const s = meta.settings;
     const width = s.width ?? settings.width;
     const height = s.height ?? settings.height;
@@ -175,7 +187,7 @@ export class GameManager {
       librariesDir: dirs.libraries, nativesDir,
       clientJar: versionPaths(dirs.versions, version.inheritsFrom ?? version.id).jar,
       auth, memoryMinMb: minMb, memoryMaxMb: maxMb,
-      extraJvmArgs: [...splitArgs(settings.jvmArgs), ...splitArgs(s.jvmArgs)],
+      extraJvmArgs: [...securityArgs, ...splitArgs(settings.jvmArgs), ...splitArgs(s.jvmArgs)],
       javaAgent,
       resolution: { width, height }, fullscreen,
       launcherName: 'ChaldLauncher', launcherVersion: this.d.launcherVersion,
@@ -191,6 +203,7 @@ export class GameManager {
     }
     this.pushLog(id, `[launcher] ${redact([cmd.command, ...cmd.args].join(' '), cmd.secrets)}`);
     if (javaAgent) this.pushLog(id, '[launcher] Ely.by: authlib-injector подключён (сервер авторизации и скинов Ely.by).');
+    this.pushLog(id, `[launcher] Защита включена: JNDI в Log4j отключён, шрифты и картинки под контролем (${securityArgs.length} параметров).`);
     this.pushLog(id, `[launcher] память: ${minMb}–${maxMb} МБ (${auto ? 'подобрана автоматически' : s.memoryMinMb != null && s.memoryMaxMb != null ? 'свои настройки инстанса' : 'из настроек'}), ОЗУ компьютера: ${totalMb} МБ`);
     const warn = memoryWarning(maxMb, totalMb);
     if (warn === 'exceeds-ram') this.pushLog(id, '[launcher] Предупреждение: максимум памяти больше, чем ОЗУ компьютера: игра будет сильно тормозить. Уменьши его в настройках.');
