@@ -97,6 +97,10 @@ def main():
                 "date": attrs.get("date"),
             })
             print("  %s: %d злонамеренных, %d подозрительных из %d движков" % (name, malicious, suspicious, total))
+            # engine names help triage false positives when a single heuristic engine flags a release
+            for r in (attrs.get("results") or {}).values():
+                if r.get("category") in ("malicious", "suspicious"):
+                    print("    %s: %s" % (r.get("engine_name", "?"), r.get("result", "?")))
         except Exception as e:  # один сбойный файл не должен ронять остальные
             failed += 1
             print("  не удалось проверить %s: %s" % (name, e), file=sys.stderr)
