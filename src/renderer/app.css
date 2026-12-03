@@ -105,7 +105,7 @@ input, select, textarea { font: inherit; color: inherit; }
   background: linear-gradient(180deg, var(--surface), var(--bg-deep));
   border-right: var(--border-w) solid var(--border-soft);
 }
-.sidebar nav { display: flex; flex-direction: column; gap: var(--s-1); }
+.sidebar nav { display: flex; flex-direction: column; gap: calc(2px * var(--density)); }
 .nav {
   display: flex; align-items: center; gap: var(--s-3); height: 46px; padding: 0 var(--s-4);
   background: transparent; border: 0; border-left: 3px solid transparent; border-radius: var(--r-sm);
