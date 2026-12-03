@@ -10,3 +10,6 @@ installer-rs/payload-src/
 
 # Local CloudTips credentials used by npm run update:supporters
 cloudtips.local.json
+
+# Local demo videos are not part of the repository
+*.mp4

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
+import { InfinityMark } from '../components/InfinityMark';
 import type { AiChatResponse, AiLimit, AiMessage, AiModPlanCard, AiModPlanItem, AiModPlanProgress, AiPoll, AiProgressEvent } from '../../shared/ai';
 import { ApiError, call, errMsg, on } from '../api';
 import { DownloadDetailsButton } from '../components/DownloadDetailsButton';
@@ -962,6 +963,7 @@ export function AiChatPage() {
       limit: res.limit ?? prev?.limit ?? 0,
       remaining: res.remaining ?? prev?.remaining ?? 0,
       resetInSec: res.resetInSec ?? prev?.resetInSec ?? 0,
+      unlimited: res.unlimited ?? prev?.unlimited,
       sessionClosed: res.sessionClosed ?? false,
       closeRemainingSec: res.closeRemainingSec ?? 0,
       creater: res.creater ?? prev?.creater,
@@ -1024,6 +1026,7 @@ export function AiChatPage() {
           limit: plan.limit ?? prev?.limit ?? 0,
           remaining: plan.remaining ?? prev?.remaining ?? 0,
           resetInSec: plan.resetInSec ?? prev?.resetInSec ?? 0,
+          unlimited: plan.unlimited ?? prev?.unlimited,
           sessionClosed: plan.sessionClosed ?? prev?.sessionClosed ?? false,
           closeRemainingSec: prev?.closeRemainingSec ?? 0,
           creater: prev?.creater,
@@ -1235,14 +1238,16 @@ export function AiChatPage() {
         <div className="page-head__actions">
           {limit && (
             <div
-              className={`ai-limit${limit.remaining === 0 ? ' is-empty' : ''}`}
-              title={limit.enabled ? t('ai.limitHint') : t('ai.limitUnlimited')}
+              className={`ai-limit${limit.unlimited || !limit.enabled ? ' ai-limit--unlimited' : ''}${!limit.unlimited && limit.enabled && limit.remaining === 0 ? ' is-empty' : ''}`}
+              title={limit.unlimited || !limit.enabled ? t('ai.limitUnlimited') : t('ai.limitHint')}
             >
-              <span className="ai-limit__value">
-                {limit.enabled ? `${limit.remaining}/${limit.limit}` : '∞'}
-              </span>
+              {limit.unlimited || !limit.enabled ? (
+                <InfinityMark size={52} title={t('ai.limitUnlimited')} />
+              ) : (
+                <span className="ai-limit__value">{`${limit.remaining}/${limit.limit}`}</span>
+              )}
               <span className="ai-limit__label">{t('ai.limit')}</span>
-              {resetText && <span className="ai-limit__reset">{t('ai.limitReset', { time: resetText })}</span>}
+              {!limit.unlimited && resetText && <span className="ai-limit__reset">{t('ai.limitReset', { time: resetText })}</span>}
             </div>
           )}
           <button type="button" className={`btn${savedInstr ? ' btn--outline' : ''}`} onClick={() => { setInstrDraft(savedInstr); setInstrOpen(true); }} title={t('ai.instructionsHint')}>

@@ -66,6 +66,8 @@ export interface AiLimit {
   /** Moderation block reported by /ai/status. -1 closeRemainingSec = until admin unblocks. */
   sessionClosed?: boolean;
   closeRemainingSec?: number;
+  /** Admin granted unlimited Chaldi requests: limit/remaining are -1 and no quota is charged. */
+  unlimited?: boolean;
   /** Special creator status; moderation is disabled for this account. */
   creater?: boolean;
   title?: string;
@@ -93,6 +95,7 @@ export interface AiChatResponse {
   resetInSec: number | null;
   sessionClosed?: boolean;
   closeRemainingSec?: number;
+  unlimited?: boolean;
   creater?: boolean;
   title?: string;
   warningActive?: boolean;
@@ -197,6 +200,7 @@ export interface AiModPlanResponse {
   limit: number | null;
   remaining: number | null;
   resetInSec: number | null;
+  unlimited?: boolean;
   sessionClosed?: boolean;
   warningActive?: boolean;
   selfCorrectionActive?: boolean;

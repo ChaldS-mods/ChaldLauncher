@@ -45,6 +45,7 @@ const java_1 = require("./java");
 const launchArgs_1 = require("./launchArgs");
 const memory_1 = require("./memory");
 const memory_2 = require("../shared/memory");
+const gameExit_1 = require("../shared/gameExit");
 const storage_1 = require("./storage");
 const versionJson_1 = require("./versionJson");
 const versions_1 = require("./versions");
@@ -252,14 +253,10 @@ class GameManager {
             flushPlayTime();
             this.procs.delete(id);
             const expectedStop = this.stoppedByLauncher.delete(id);
-            // Closing the Minecraft window by hand returns code 0. The launcher did not ask for it,
-            // so report it as an error instead of a clean exit.
-            const manualClose = !expectedStop && code === 0 && sig === null;
-            // A stop requested by the launcher is never reported as a crash, even if the OS returns a non-zero kill code.
-            const crashed = expectedStop ? false : manualClose || (code !== null && code !== 0) || sig !== null;
+            const { crashed, manual: manualClose } = (0, gameExit_1.classifyGameExit)(expectedStop, code, sig);
             this.pushLog(id, `[launcher] процесс завершён, код: ${code ?? sig}`);
             if (manualClose) {
-                this.pushLog(id, '[launcher] ОШИБКА: игра закрыта вручную (не кнопкой «Стоп»). Считаем завершение ошибочным.');
+                this.pushLog(id, '[launcher] игра закрыта вручную (не кнопкой «Стоп») — чистое завершение.');
             }
             this.d.onStatus({
                 instanceId: id,
