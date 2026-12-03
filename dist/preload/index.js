@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const electron_1 = require("electron");
 // Sandboxed preload: only `electron` can be required here, so shared code is not imported at runtime.
 const CHANNEL_RE = /^[a-z]+:[a-zA-Z]+$/;
-const EVENT_RE = /^(op|game|auth|wardrobe|overlay|server|servers):[a-zA-Z]+$/;
+const EVENT_RE = /^(op|game|auth|ai|wardrobe|overlay|server|servers):[a-zA-Z]+$/;
 electron_1.contextBridge.exposeInMainWorld('chald', {
     setZoom(factor) {
         if (Number.isFinite(factor))

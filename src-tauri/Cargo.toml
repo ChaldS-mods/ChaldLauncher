@@ -1,6 +1,6 @@
 [package]
 name = "chaldlauncher"
-version = "1.1.4"
+version = "1.1.5"
 description = "ChaldLauncher — Minecraft launcher by Chald Studio (Rust/Tauri)"
 authors = ["Chald Studio"]
 edition = "2021"
