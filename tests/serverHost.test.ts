@@ -102,7 +102,12 @@ describe('local server configuration', () => {
       expect(second.result.updated).toBe(0);
       expect(second.touched).toEqual([]);
 
-      await fs.writeFile(path.join(server, 'config', 'options.txt'), 'gui:9');
+      const edited = path.join(server, 'config', 'options.txt');
+      await fs.writeFile(edited, 'gui:9');
+      // Make the edit unambiguous on filesystems with coarse timestamps (Windows CI can
+      // report the same mtime for a copy and an immediate write).
+      const later = new Date(Date.now() + 60_000);
+      await fs.utimes(edited, later, later);
       const third = await syncInstanceContentDetailed(gameDir, server);
       expect(third.result.preserved).toBe(1);
       expect(await fs.readFile(path.join(server, 'config', 'options.txt'), 'utf8')).toBe('gui:9');
