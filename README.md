@@ -6,7 +6,8 @@ Minecraft-лаунчер от Chald Studio (Electron + React + TypeScript).
 
 ```
 npm install
-npm run dev        # разработка (Vite + Electron)
+npm run dev        # разработка (Vite + Tauri, как в релизе)
+npm run dev:electron # разработка на Electron (legacy, без AI)
 npm run build      # сборка
 npm test           # тесты
 npm run dist:dir    # лаунчер без установщика -> release/win-unpacked
