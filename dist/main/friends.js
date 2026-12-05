@@ -320,6 +320,30 @@ class FriendsService {
     async supportAssign(ticketId, agentUserId) {
         return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/assign`, { agentUserId });
     }
+    // ===================== Letters to Santa =====================
+    async santaConfig() {
+        return this.request('GET', '/chaldfriends/v1/santa/config');
+    }
+    async santaLetters() {
+        return this.request('GET', '/chaldfriends/v1/santa/letters');
+    }
+    async santaSend(name, behavior, text) {
+        return this.request('POST', '/chaldfriends/v1/santa/letters', { name, behavior, text });
+    }
+    async santaAdminLetters(year) {
+        const q = year ? `?year=${year}` : '';
+        return this.request('GET', `/chaldfriends/v1/santa/admin/letters${q}`);
+    }
+    async santaAdminReply(id, reply) {
+        return this.request('POST', `/chaldfriends/v1/santa/admin/letters/${id}/reply`, { reply });
+    }
+    async santaAdminGenerate(id) {
+        return this.request('POST', `/chaldfriends/v1/santa/admin/letters/${id}/generate`);
+    }
+    async santaAdminGenerateMissing(year) {
+        const q = year ? `?year=${year}` : '';
+        return this.request('POST', `/chaldfriends/v1/santa/admin/generate-missing${q}`);
+    }
 }
 exports.FriendsService = FriendsService;
 //# sourceMappingURL=friends.js.map

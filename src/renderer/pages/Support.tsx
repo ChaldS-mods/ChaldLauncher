@@ -6,6 +6,7 @@ import { Markdown } from '../components/Markdown';
 import { ConfirmModal, Select, Skeleton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
+import { SantaLetter } from './SantaLetter';
 
 type View = 'list' | 'new' | 'chat';
 type Priority = 'low' | 'normal' | 'high' | 'urgent';
@@ -256,6 +257,7 @@ export function SupportPage() {
         </div>
       ) : (
         <div className="sup-layout">
+          <SantaLetter />
           <section className="sup-card">
             {view === 'list' && (
               <>

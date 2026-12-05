@@ -1,4 +1,6 @@
 import { DownloadDetailsButton } from '../components/DownloadDetailsButton';
+import { NewYearCountdown, NewYearLetter, NewYearTabs } from '../components/NewYear';
+import { useNewYear, useNyStore } from '../newYear';
 import { Icon } from '../components/Icon';
 import { sanitizeHtml } from '../sanitize';
 import { Cover, Empty } from '../components/ui';
@@ -17,9 +19,12 @@ export function HomePage() {
   const customHtml = useStore((s) => s.settings?.customHtml) ?? '';
   const recent = [...instances].filter((i) => i.lastPlayedAt).sort((a, b) => (b.lastPlayedAt ?? '').localeCompare(a.lastPlayedAt ?? '')).slice(0, 4);
   const op = selected ? activeOp(ops, selected.id) : null;
+  const newYear = useNewYear();
+  const nyTab = useNyStore((s) => s.homeTab);
+  const showLetter = newYear && nyTab === 'letter';
 
   return (
-    <div className="page">
+    <div className={`page${showLetter ? ' page--ny-letter' : ''}`}>
       <header className="page-head">
         <div className="page-head__title">
           <Icon name="home" size={40} />
@@ -28,7 +33,13 @@ export function HomePage() {
             <p>ChaldLauncher</p>
           </div>
         </div>
+        {newYear && <NewYearCountdown />}
       </header>
+
+      {newYear && <NewYearTabs />}
+      {showLetter && <NewYearLetter />}
+
+      {!showLetter && (<>
 
       {customHtml.trim() && <div className="custom-html" dangerouslySetInnerHTML={{ __html: sanitizeHtml(customHtml) }} />}
 
@@ -151,6 +162,7 @@ export function HomePage() {
           </div>
         </section>
       )}
+      </>)}
     </div>
   );
 }

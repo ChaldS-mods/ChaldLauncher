@@ -49,6 +49,7 @@ const serverStore_1 = require("./serverStore");
 const instances_1 = require("./instances");
 const installer_1 = require("./installer");
 const download_1 = require("./download");
+const builtinMods_1 = require("./builtinMods");
 const chaldpack_1 = require("./chaldpack");
 const node_crypto_1 = require("node:crypto");
 const storage_1 = require("./storage");
@@ -291,8 +292,26 @@ class Services {
                 else {
                     await this.instances.patchInternal(id, { installed: true, versionId });
                 }
+                let builtinNote = null;
+                try {
+                    const installed = await (0, builtinMods_1.installBuiltinMods)({
+                        gameDir: await this.instances.gameDir(id),
+                        mcVersion: target.mcVersion,
+                        loaderType: target.loader.type,
+                        loaderVersion: target.loader.version,
+                        signal: ac.signal,
+                        onProgress: (label) => emit(label, null),
+                    });
+                    if (installed.length)
+                        builtinNote = `Вшитые моды: ${installed.join(', ')}`;
+                }
+                catch (e) {
+                    if ((0, errors_1.isAbort)(e) || ac.signal.aborted)
+                        throw e;
+                    builtinNote = `Не удалось установить вшитый мод: ${e instanceof Error ? e.message : String(e)}`;
+                }
                 this.installs.delete(id);
-                emit(change ? 'Версия изменена' : 'Установка завершена', 1, 'done');
+                emit(change ? 'Версия изменена' : 'Установка завершена', 1, 'done', builtinNote);
             }
             catch (e) {
                 this.installs.delete(id);

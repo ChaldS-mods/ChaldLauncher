@@ -472,6 +472,10 @@
   font-size: calc(12px * var(--font-scale)); white-space: nowrap;
 }
 .ai-limit__value { font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+.ai-limit__until {
+  font-weight: 700; letter-spacing: 0.02em;
+  background: linear-gradient(90deg, #00d5ff, #3ddc97); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 .ai-limit__label { color: var(--text-muted, var(--muted)); }
 .ai-limit__reset { color: var(--text-muted, var(--muted)); opacity: 0.85; }
 .ai-limit.is-empty { border-color: var(--danger, var(--accent)); }

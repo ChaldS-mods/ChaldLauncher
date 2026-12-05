@@ -80,9 +80,33 @@ fn client() -> &'static reqwest::Client {
             .default_headers(headers)
             .redirect(Policy::none())
             .timeout(Duration::from_secs(90))
-            .user_agent("ChaldStudio/ChaldLauncher/1.1.0 (Minecraft launcher)")
+            .user_agent("ChaldStudio/ChaldLauncher/1.2.0 (Minecraft launcher)")
             .build()
             .expect("HTTP client")
+    })
+}
+
+/// Longer-lived client for SSE streams (modplan / chat). Mod planning can take several
+/// minutes (multiple upstream model calls + Modrinth/CurseForge searches), so a 90s
+/// total timeout causes "Не удалось прочитать ответ сервера (/ai/modplan)".
+fn stream_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        let mut headers = reqwest::header::HeaderMap::new();
+        // Force uncompressed body. Gzip on a long-lived SSE stream that gets cut mid-way
+        // produces exactly "error decoding response body".
+        headers.insert(
+            reqwest::header::ACCEPT_ENCODING,
+            reqwest::header::HeaderValue::from_static("identity"),
+        );
+        reqwest::Client::builder()
+            .default_headers(headers)
+            .redirect(Policy::none())
+            // 10 minutes — enough for heavy mod plans; connect still fails fast via OS.
+            .timeout(Duration::from_secs(600))
+            .user_agent("ChaldStudio/ChaldLauncher/1.2.0 (Minecraft launcher)")
+            .build()
+            .expect("HTTP stream client")
     })
 }
 
@@ -90,8 +114,23 @@ fn client() -> &'static reqwest::Client {
 /// reqwest's own text for that is "error decoding response body" — keep it in the log and
 /// show the user a readable message instead.
 pub fn body_error(error: &reqwest::Error, purpose: &str) -> AppError {
+    if error.is_timeout() {
+        eprintln!("[net] {purpose}: timeout: {error}");
+        return AppError::new(
+            "NET_TIMEOUT",
+            format!("Сервер не ответил вовремя ({purpose}). Попробуй ещё раз или упрости запрос."),
+        );
+    }
     if error.is_decode() || error.is_body() {
         eprintln!("[net] {purpose}: body read failed: {error}");
+        // SSE streams are often cut by proxies or when the upstream model dies.
+        // Prefer a clear "overloaded / try again" style message for AI endpoints.
+        if purpose.contains("/ai/") || purpose.contains("modplan") || purpose.contains("chat") {
+            return AppError::new(
+                "NET_FAILED",
+                "Чалди перегружен или соединение оборвалось. Попробуй ещё раз через минуту.",
+            );
+        }
         return AppError::new(
             "NET_FAILED",
             format!("Не удалось прочитать ответ сервера ({purpose}). Проверь соединение и попробуй ещё раз."),
@@ -439,6 +478,7 @@ pub async fn request_json_raw(
 
 /// POST с JSON-телом, который возвращает ответ до чтения тела — для SSE-потока Чалди.
 /// Статус проверяет вызывающий: ошибки приходят обычным JSON, а не потоком.
+/// Uses a longer timeout (stream_client) because modplan can take minutes.
 pub async fn request_json_stream(
     method: &str,
     url: &str,
@@ -449,7 +489,7 @@ pub async fn request_json_stream(
     let current = reqwest::Url::parse(url).map_err(|e| AppError::new("NET_URL", e.to_string()))?;
     check_url(&current)?;
     let verb = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| AppError::new("NET_URL", e.to_string()))?;
-    let mut request = client()
+    let mut request = stream_client()
         .request(verb, current.clone())
         .header(reqwest::header::ACCEPT, "text/event-stream");
     if let Some(token) = bearer {
@@ -459,6 +499,12 @@ pub async fn request_json_stream(
         request = request.json(body);
     }
     let response = request.send().await.map_err(|error| {
+        if error.is_timeout() {
+            return AppError::new(
+                "NET_TIMEOUT",
+                format!("Сервер не ответил вовремя ({}). Попробуй ещё раз или упрости запрос.", purpose),
+            );
+        }
         AppError::new(
             "NET_FAILED",
             format!("Нет связи с {}: {error}. Проверь интернет и повтори.", current.host_str().unwrap_or("")),

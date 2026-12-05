@@ -868,6 +868,17 @@ export function registerIpc(s: Services, trustedOrigins: string[], extra?: {
     return s.friends.supportAssign(body.ticketId, body.agentUserId);
   });
 
+  // Letters to Ded Moroz (the same Chald server)
+  handle('santa:config', () => s.friends.santaConfig());
+  handle('santa:send', (arg) => {
+    const body = z.object({
+      name: z.string().trim().min(1, 'Подпиши письмо').max(32),
+      behavior: z.enum(['angel', 'good', 'mixed', 'naughty']),
+      text: z.string().trim().min(1, 'Напиши хотя бы пару слов').max(1200),
+    }).parse(arg);
+    return s.friends.santaSend(body.name, body.behavior, body.text);
+  });
+
   handle('overlay:toggle', () => {
     if (extra?.toggleOverlay) return extra.toggleOverlay();
     return false;

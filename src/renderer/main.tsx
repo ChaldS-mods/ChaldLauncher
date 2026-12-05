@@ -10,15 +10,18 @@ import './tokens.css';
 import './app.css';
 import './pages.css';
 import './app-friends-layout.css';
+import './newyear.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { configureSound, installClickSounds } from './sound';
 import { useStore } from './store';
 import { applyCachedTheme, applyLook, applyTheme, cacheTheme, glassFromSettings, lookFromSettings, themeFromSettings } from './theme';
+import { startNewYearWatcher } from './newYear';
 import { applyBackground, bgFromSettings, cacheBackground, pruneBackgrounds, readBgCache } from './background';
 
 applyCachedTheme();
+startNewYearWatcher();
 const cachedBg = readBgCache();
 if (cachedBg) void applyBackground(cachedBg);
 installClickSounds();
