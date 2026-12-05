@@ -423,9 +423,9 @@ impl FriendsService {
         self.request("GET", "/ai/status", None, true).await
     }
 
-    /// Обрабатывает каналы `friends:*` и `support:*`. `None` — чужой канал.
+    /// Обрабатывает каналы `friends:*`, `support:*` и `santa:*`. `None` — чужой канал.
     pub async fn handle(&self, channel: &str, arg: &Value, account: &Account) -> Option<AppResult<Value>> {
-        if !channel.starts_with("friends:") && !channel.starts_with("support:") {
+        if !channel.starts_with("friends:") && !channel.starts_with("support:") && !channel.starts_with("santa:") {
             return None;
         }
         Some(self.route(channel, arg, account).await)
@@ -620,6 +620,22 @@ impl FriendsService {
             "support:assign" => {
                 let body = json!({ "agentUserId": int("agentUserId")? });
                 self.request("POST", &format!("/support/tickets/{}/assign", int("ticketId")?), Some(body), true).await
+            }
+            // Letters to Ded Moroz — the same server, the same bearer token.
+            "santa:config" => self.request("GET", "/santa/config", None, true).await,
+            "santa:send" => {
+                let name = text("name").unwrap_or("").trim();
+                let letter = text("text").unwrap_or("").trim();
+                if name.is_empty() || name.chars().count() > 32 {
+                    return Err(AppError::new("INVALID_ARGS", "Подпиши письмо (до 32 символов)"));
+                }
+                if letter.is_empty() || letter.chars().count() > 1200 {
+                    return Err(AppError::new("INVALID_ARGS", "Напиши хотя бы пару слов (до 1200 символов)"));
+                }
+                let behavior = text("behavior").unwrap_or("mixed");
+                let behavior = if ["angel", "good", "mixed", "naughty"].contains(&behavior) { behavior } else { "mixed" };
+                let body = json!({ "name": name, "behavior": behavior, "text": letter });
+                self.request("POST", "/santa/letters", Some(body), true).await
             }
             other => Err(AppError::not_implemented(other)),
         }

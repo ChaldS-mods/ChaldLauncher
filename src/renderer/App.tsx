@@ -7,6 +7,7 @@ import { CreateWizard } from './components/CreateWizard';
 import { Sidebar, StatusBar, TitleBar, Toasts } from './components/Shell';
 import { LauncherImportOffer } from './components/LauncherImport';
 import { RepairDialog } from './components/RepairDialog';
+import { ChaldiGreeting, NewYearLayer } from './components/NewYear';
 import { Modal, ProgressBar } from './components/ui';
 import { ConsolePage } from './pages/Console';
 import { ContentPage } from './pages/Content';
@@ -21,6 +22,7 @@ import { VersionsPage } from './pages/Versions';
 import { WardrobePage } from './pages/Wardrobe';
 import { FriendsPage } from './pages/Friends';
 import { SupportPage } from './pages/Support';
+import { SantaAdminPage } from './pages/SantaAdmin';
 import { AiChatPage } from './pages/AiChat';
 import { StudioPage } from './pages/Studio';
 import { PluginPageView, PluginsPage } from './pages/Plugins';
@@ -61,6 +63,7 @@ function PageView({ page }: { page: Page }) {
     case 'wardrobe': return <WardrobePage />;
     case 'friends': return <FriendsPage />;
     case 'support': return <SupportPage />;
+    case 'santa': return <SantaAdminPage />;
     case 'ai': return <AiChatPage />;
     case 'studio': return <StudioPage />;
     case 'plugins': return <PluginsPage />;
@@ -214,6 +217,8 @@ export function App() {
       <LauncherImportOffer />
       <GameNotices />
       <RepairDialog />
+      <NewYearLayer />
+      <ChaldiGreeting />
     </div>
   );
 }

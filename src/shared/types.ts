@@ -807,6 +807,39 @@ export interface SupportConfig {
   me: ChaldUser;
 }
 
+export type SantaBehavior = 'angel' | 'good' | 'mixed' | 'naughty';
+
+/** A letter to Ded Moroz. The reply stays empty until the server delivers it (December 31). */
+export interface SantaLetter {
+  id: number;
+  userId: number;
+  name: string;
+  behavior: SantaBehavior;
+  text: string;
+  year: number;
+  createdAt: number;
+  delivered: boolean;
+  deliveredAt: number | null;
+  answered: boolean;
+  reply: string;
+  replySource: string;
+  replyAt: number | null;
+  mine: boolean;
+}
+
+export interface SantaConfig {
+  ok: boolean;
+  seasonYear: number;
+  /** letters are accepted (December 1 … January 1) */
+  active: boolean;
+  /** unix seconds when replies are revealed */
+  deliveryAt: number;
+  serverTime: number;
+  isAdmin: boolean;
+  isStaff: boolean;
+  letter: SantaLetter | null;
+}
+
 export interface ChaldPackSummary {
   name: string;
   description: string;

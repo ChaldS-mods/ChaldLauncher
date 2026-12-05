@@ -400,4 +400,18 @@ export class FriendsService {
   async supportAssign(ticketId: number, agentUserId: number): Promise<{ ok: boolean }> {
     return this.request('POST', `/chaldfriends/v1/support/tickets/${ticketId}/assign`, { agentUserId });
   }
+
+  // ===================== Letters to Ded Moroz =====================
+
+  async santaConfig(): Promise<import('../shared/types').SantaConfig> {
+    return this.request('GET', '/chaldfriends/v1/santa/config');
+  }
+
+  async santaSend(
+    name: string,
+    behavior: import('../shared/types').SantaBehavior,
+    text: string,
+  ): Promise<{ ok: boolean; letter: import('../shared/types').SantaLetter }> {
+    return this.request('POST', '/chaldfriends/v1/santa/letters', { name, behavior, text });
+  }
 }

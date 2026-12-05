@@ -8,7 +8,7 @@ import { ApiError, call, errMsg, on } from './api';
 import { t } from './i18n';
 import { headFromSkin } from './skinHead';
 
-export type Page = 'home' | 'instances' | 'servers' | 'versions' | 'mods' | 'resourcepacks' | 'wardrobe' | 'friends' | 'support' | 'ai' | 'studio' | 'plugins' | 'modrinth' | 'console' | 'improvements' | 'mojang' | 'settings';
+export type Page = 'home' | 'instances' | 'servers' | 'versions' | 'mods' | 'resourcepacks' | 'wardrobe' | 'friends' | 'support' | 'santa' | 'ai' | 'studio' | 'plugins' | 'modrinth' | 'console' | 'improvements' | 'mojang' | 'settings';
 export interface Toast { id: number; kind: 'ok' | 'error' | 'info'; text: string }
 export type RepairReason = 'crash' | 'missing_mod' | 'incompatibility';
 export interface RepairOffer {
@@ -337,7 +337,8 @@ export const useStore = create<State>((set, get) => ({
   go(page, opts) {
     // Studio only exists in developer mode; ignore stale/programmatic navigation when it is off.
     if ((page === 'studio' || page === 'plugins') && get().settings?.developerMode !== true) return;
-    void call('presence:page', page).catch(() => undefined);
+    // The temporary Santa page has no separate Discord status; report it as the main menu.
+    void call('presence:page', page === 'santa' ? 'home' : page).catch(() => undefined);
     set({ page, pluginPageId: null, ...(opts?.consoleTab ? { consoleTab: opts.consoleTab } : {}), ...(opts?.modrinthType ? { modrinthType: opts.modrinthType } : {}) });
   },
 

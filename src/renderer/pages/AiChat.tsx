@@ -964,6 +964,10 @@ export function AiChatPage() {
       remaining: res.remaining ?? prev?.remaining ?? 0,
       resetInSec: res.resetInSec ?? prev?.resetInSec ?? 0,
       unlimited: res.unlimited ?? prev?.unlimited,
+      unlimitedGranted: res.unlimitedGranted ?? prev?.unlimitedGranted,
+      unlimitedFrom: res.unlimitedFrom ?? prev?.unlimitedFrom,
+      unlimitedUntil: res.unlimitedUntil ?? prev?.unlimitedUntil,
+      unlimitedPermanent: res.unlimitedPermanent ?? prev?.unlimitedPermanent,
       sessionClosed: res.sessionClosed ?? false,
       closeRemainingSec: res.closeRemainingSec ?? 0,
       creater: res.creater ?? prev?.creater,
@@ -1027,6 +1031,10 @@ export function AiChatPage() {
           remaining: plan.remaining ?? prev?.remaining ?? 0,
           resetInSec: plan.resetInSec ?? prev?.resetInSec ?? 0,
           unlimited: plan.unlimited ?? prev?.unlimited,
+          unlimitedGranted: plan.unlimitedGranted ?? prev?.unlimitedGranted,
+          unlimitedFrom: plan.unlimitedFrom ?? prev?.unlimitedFrom,
+          unlimitedUntil: plan.unlimitedUntil ?? prev?.unlimitedUntil,
+          unlimitedPermanent: plan.unlimitedPermanent ?? prev?.unlimitedPermanent,
           sessionClosed: plan.sessionClosed ?? prev?.sessionClosed ?? false,
           closeRemainingSec: prev?.closeRemainingSec ?? 0,
           creater: prev?.creater,
@@ -1206,6 +1214,17 @@ export function AiChatPage() {
   }
 
   const resetText = limit ? formatReset(limit.resetInSec) : '';
+  const unlimitedUntilSec = limit?.unlimitedUntil ?? 0;
+  const unlimitedUntilText =
+    limit?.unlimited && unlimitedUntilSec > 0
+      ? new Date(unlimitedUntilSec * 1000).toLocaleString(localeTag, {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '';
   const sessionClosed = !!limit?.sessionClosed;
   const closeText = limit?.closeRemainingSec === -1
     ? t('ai.sessionClosedForever')
@@ -1239,14 +1258,16 @@ export function AiChatPage() {
           {limit && (
             <div
               className={`ai-limit${limit.unlimited || !limit.enabled ? ' ai-limit--unlimited' : ''}${!limit.unlimited && limit.enabled && limit.remaining === 0 ? ' is-empty' : ''}`}
-              title={limit.unlimited || !limit.enabled ? t('ai.limitUnlimited') : t('ai.limitHint')}
+              title={unlimitedUntilText ? t('ai.limitUntil', { time: unlimitedUntilText }) : limit.unlimited || !limit.enabled ? t('ai.limitUnlimited') : t('ai.limitHint')}
             >
-              {limit.unlimited || !limit.enabled ? (
+              {unlimitedUntilText ? (
+                <span className="ai-limit__until">{t('ai.limitUntil', { time: unlimitedUntilText })}</span>
+              ) : limit.unlimited || !limit.enabled ? (
                 <InfinityMark size={52} title={t('ai.limitUnlimited')} />
               ) : (
                 <span className="ai-limit__value">{`${limit.remaining}/${limit.limit}`}</span>
               )}
-              <span className="ai-limit__label">{t('ai.limit')}</span>
+              {!unlimitedUntilText && <span className="ai-limit__label">{t('ai.limit')}</span>}
               {!limit.unlimited && resetText && <span className="ai-limit__reset">{t('ai.limitReset', { time: resetText })}</span>}
             </div>
           )}

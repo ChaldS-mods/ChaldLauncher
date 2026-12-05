@@ -243,6 +243,10 @@ export interface IpcContract {
   /** Agents only: assign a ticket to any support agent. */
   'support:assign': Ch<{ ticketId: number; agentUserId: number }, { ok: boolean }>;
 
+  /** Letters to Ded Moroz (the same Chald server; one letter per player per winter). */
+  'santa:config': Ch<void, import('./types').SantaConfig>;
+  'santa:send': Ch<{ name: string; behavior: import('./types').SantaBehavior; text: string }, { ok: boolean; letter: import('./types').SantaLetter }>;
+
   'overlay:show': Ch<void, boolean>;
   'overlay:startCall': Ch<{ userId: number; name?: string; mcName?: string; groupId?: number | null; memberIds?: number[] }, boolean>;
   'overlay:toggle': Ch<void, boolean>;

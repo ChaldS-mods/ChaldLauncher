@@ -68,6 +68,11 @@ export interface AiLimit {
   closeRemainingSec?: number;
   /** Admin granted unlimited Chaldi requests: limit/remaining are -1 and no quota is charged. */
   unlimited?: boolean;
+  /** Temporary grant window (epoch seconds). 0/absent = no limit. */
+  unlimitedGranted?: boolean;
+  unlimitedFrom?: number;
+  unlimitedUntil?: number;
+  unlimitedPermanent?: boolean;
   /** Special creator status; moderation is disabled for this account. */
   creater?: boolean;
   title?: string;
@@ -96,6 +101,10 @@ export interface AiChatResponse {
   sessionClosed?: boolean;
   closeRemainingSec?: number;
   unlimited?: boolean;
+  unlimitedGranted?: boolean;
+  unlimitedFrom?: number;
+  unlimitedUntil?: number;
+  unlimitedPermanent?: boolean;
   creater?: boolean;
   title?: string;
   warningActive?: boolean;
@@ -201,6 +210,10 @@ export interface AiModPlanResponse {
   remaining: number | null;
   resetInSec: number | null;
   unlimited?: boolean;
+  unlimitedGranted?: boolean;
+  unlimitedFrom?: number;
+  unlimitedUntil?: number;
+  unlimitedPermanent?: boolean;
   sessionClosed?: boolean;
   warningActive?: boolean;
   selfCorrectionActive?: boolean;

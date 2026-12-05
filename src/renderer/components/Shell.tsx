@@ -7,7 +7,8 @@ import { stateText } from '../util';
 import { DiscordButton } from './Discord';
 import { DownloadDetails } from './DownloadDetails';
 import { Icon } from './Icon';
-import { LogoMark } from './Logo';
+import { BrandMark } from './NewYear';
+import { useNyT, useSantaAccess } from '../newYear';
 import { SupportButton } from './Support';
 import { ProgressBar } from './ui';
 
@@ -20,7 +21,7 @@ export function TitleBar() {
   return (
     <header className="titlebar">
       <div className="titlebar__brand">
-        <LogoMark />
+        <BrandMark />
         <div>
           <div className="wordmark">Chald<span>Launcher</span></div>
           <div className="tagline">Minecraft Launcher by Chald Studio</div>
@@ -108,6 +109,8 @@ export function Sidebar() {
   const downloadUpdate = useStore((s) => s.downloadUpdate);
   const installUpdate = useStore((s) => s.installUpdate);
   const { t } = useI18n();
+  const nyT = useNyT();
+  const santa = useSantaAccess();
   const ub = updateButton(update, t);
   const onUpdate = () => {
     if (ub.action === 'install') void installUpdate();
@@ -125,6 +128,15 @@ export function Sidebar() {
             <Icon name={n.icon} size={20} /> {t(n.labelKey)}
           </button>
         ))}
+        {/* Temporary New Year tab: only admins see it, and only while the season is on. */}
+        {santa.admin && (
+          <button
+            className={`nav${page === 'santa' && !pluginPageId ? ' is-active' : ''}`}
+            onClick={() => go('santa')}
+          >
+            <Icon name="mail" size={20} /> {nyT('ny.admin.nav')}
+          </button>
+        )}
         {developerMode === true && pluginPages.map((view) => {
           const key = `plugin:${view.pluginId ?? ''}:${view.id}`;
           return (

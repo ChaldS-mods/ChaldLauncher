@@ -19,6 +19,7 @@ import { LAUNCHER_PRESETS, presetMatches, type LauncherPreset } from '../../shar
 import { applyLook, applyTheme, glassFromSettings, lookFromSettings, themeFromSettings, type LookSettings } from '../theme';
 import { applyBackground, bgFromSettings, DEFAULT_PICKED_OPACITY, pruneBackgrounds, storeBackground } from '../background';
 import { memoryText, numOrNull } from '../util';
+import { NewYearSetting } from '../components/NewYear';
 import { LOCALES, useI18n, type Locale } from '../i18n';
 import {
   installPluginFile,
@@ -447,6 +448,7 @@ export function SettingsPage() {
           <input type="range" min={0} max={100} step={5} value={d.glow} onChange={(e) => set('glow', Number(e.target.value))} aria-label={t('settings.glow')} />
         </Field>
         <div className="row row--between"><span>{t('settings.animations')}</span><Switch checked={d.animations} label={t('settings.animations')} onChange={(v) => set('animations', v)} /></div>
+        <NewYearSetting />
         <div className="row row--between"><span>{t('settings.compactSidebar')}</span><Switch checked={d.compactSidebar} label={t('settings.compactSidebar')} onChange={(v) => set('compactSidebar', v)} /></div>
         {!d.compactSidebar && <Field label={`${t('settings.sidebarWidth')}: ${d.sidebarWidth}px`}>
           <input type="range" min={180} max={320} step={4} value={d.sidebarWidth} onChange={(e) => set('sidebarWidth', Number(e.target.value))} aria-label={t('settings.sidebarWidth')} />

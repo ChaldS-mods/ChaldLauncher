@@ -44,6 +44,7 @@ const legacyAssets_1 = require("./legacyAssets");
 const java_1 = require("./java");
 const launchArgs_1 = require("./launchArgs");
 const memory_1 = require("./memory");
+const security_1 = require("./security");
 const memory_2 = require("../shared/memory");
 const gameExit_1 = require("../shared/gameExit");
 const storage_1 = require("./storage");
@@ -174,6 +175,16 @@ class GameManager {
             this.progress(id, 'Подготовка authlib-injector (Ely.by)…', null);
             javaAgent = (0, elyBy_1.injectorAgent)(await (0, elyBy_1.ensureInjectorJar)(dirs.runtime));
         }
+        // Never launch with a Log4j vulnerable to 4shell, and guard FreeType fonts
+        // from server resource packs (minecraft2shell) on every modern version.
+        const securityArgs = await (0, security_1.securityJvmArgs)({
+            runtimeDir: dirs.runtime,
+            mcVersion: version.inheritsFrom ?? version.id,
+            javaMajor: (await (0, java_1.javaMajor)(javaPath)) ?? requiredJava,
+            libraries: (0, versionJson_1.resolveLibraries)(version, { platform, features: {} }),
+            signal,
+            onProgress: (label) => this.progress(id, label, null),
+        });
         const s = meta.settings;
         const width = s.width ?? settings.width;
         const height = s.height ?? settings.height;
@@ -198,7 +209,7 @@ class GameManager {
             librariesDir: dirs.libraries, nativesDir,
             clientJar: (0, versions_1.versionPaths)(dirs.versions, version.inheritsFrom ?? version.id).jar,
             auth, memoryMinMb: minMb, memoryMaxMb: maxMb,
-            extraJvmArgs: [...(0, launchArgs_1.splitArgs)(settings.jvmArgs), ...(0, launchArgs_1.splitArgs)(s.jvmArgs)],
+            extraJvmArgs: [...securityArgs, ...(0, launchArgs_1.splitArgs)(settings.jvmArgs), ...(0, launchArgs_1.splitArgs)(s.jvmArgs)],
             javaAgent,
             resolution: { width, height }, fullscreen,
             launcherName: 'ChaldLauncher', launcherVersion: this.d.launcherVersion,
@@ -214,6 +225,7 @@ class GameManager {
         this.pushLog(id, `[launcher] ${(0, launchArgs_1.redact)([cmd.command, ...cmd.args].join(' '), cmd.secrets)}`);
         if (javaAgent)
             this.pushLog(id, '[launcher] Ely.by: authlib-injector подключён (сервер авторизации и скинов Ely.by).');
+        this.pushLog(id, `[launcher] Защита включена: JNDI в Log4j отключён, шрифты и картинки под контролем (${securityArgs.length} параметров).`);
         this.pushLog(id, `[launcher] память: ${minMb}–${maxMb} МБ (${auto ? 'подобрана автоматически' : s.memoryMinMb != null && s.memoryMaxMb != null ? 'свои настройки инстанса' : 'из настроек'}), ОЗУ компьютера: ${totalMb} МБ`);
         const warn = (0, memory_2.memoryWarning)(maxMb, totalMb);
         if (warn === 'exceeds-ram')

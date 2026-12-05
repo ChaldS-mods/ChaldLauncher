@@ -850,7 +850,7 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
         "ai:undo" => ai::undo_last(app, state).await,
         "ai:undoLog" => Ok(ai::undo_log(state)),
 
-        c if c.starts_with("friends:") || c.starts_with("support:") => {
+        c if c.starts_with("friends:") || c.starts_with("support:") || c.starts_with("santa:") => {
             let settings = state.settings.get()?;
             let account = friends::Account::from_state(&state.auth.state(&settings));
             match state.friends.handle(c, &arg, &account).await {

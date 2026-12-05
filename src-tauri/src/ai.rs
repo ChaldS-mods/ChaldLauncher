@@ -2689,7 +2689,8 @@ pub async fn chat(app: &AppHandle, state: &AppState, arg: &Value) -> AppResult<V
             }
         }
         for key in [
-            "sessionClosed", "closeRemainingSec", "unlimited", "creater", "title", "warningActive",
+            "sessionClosed", "closeRemainingSec", "unlimited", "unlimitedGranted", "unlimitedFrom",
+            "unlimitedUntil", "unlimitedPermanent", "creater", "title", "warningActive",
             "warningsCount", "warningExpiresSec", "selfCorrectionActive", "selfCorrectionsCount",
             "selfCorrectionExpiresSec", "moderationStage", "moderationReason", "moderationDetails",
         ] {
@@ -3165,6 +3166,10 @@ pub async fn mod_plan(app: &AppHandle, state: &AppState, arg: &Value) -> AppResu
                 "remaining": done.get("remaining"),
                 "resetInSec": done.get("resetInSec"),
                 "unlimited": done.get("unlimited"),
+                "unlimitedGranted": done.get("unlimitedGranted"),
+                "unlimitedFrom": done.get("unlimitedFrom"),
+                "unlimitedUntil": done.get("unlimitedUntil"),
+                "unlimitedPermanent": done.get("unlimitedPermanent"),
                 "sessionClosed": done.get("sessionClosed"),
                 "warningActive": done.get("warningActive"),
                 "selfCorrectionActive": done.get("selfCorrectionActive"),
