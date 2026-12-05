@@ -117,10 +117,38 @@ impl OverlayManager {
             .inner_size(w as f64, h as f64);
 
         let win = builder.build().ok()?;
-        // Best-effort initial state: hidden and click-through.
-        let _ = win.set_ignore_cursor_events(true);
+        // Do not enable click-through while the GTK window is hidden/unrealized.
+        // On Linux Tao unwraps GtkWidget::window() for CursorIgnoreEvents(true),
+        // which aborts the process if GTK has not realized the widget yet.
         let _ = win.set_always_on_top(true);
         Some(win)
+    }
+
+    fn set_click_through(app: &AppHandle, win: &WebviewWindow, enabled: bool) {
+        #[cfg(target_os = "linux")]
+        if enabled {
+            // `show()` is queued through Tao. Wait for GTK to realize the window,
+            // then enable the input shape on the main event loop.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                let state = app.state::<crate::state::AppState>();
+                let still_hud = state
+                    .overlay
+                    .inner
+                    .lock()
+                    .map(|inner| inner.mode == Mode::Hud && !inner.open)
+                    .unwrap_or(false);
+                if still_hud {
+                    if let Some(window) = app.get_webview_window("overlay") {
+                        let _ = window.set_ignore_cursor_events(true);
+                    }
+                }
+            });
+            return;
+        }
+
+        let _ = win.set_ignore_cursor_events(enabled);
     }
 
     fn target_bounds(app: &AppHandle) -> (i32, i32, u32, u32) {
@@ -141,10 +169,6 @@ impl OverlayManager {
 
     fn place_window(app: &AppHandle, win: &WebviewWindow) {
         let (x, y, w, h) = Self::target_bounds(app);
-        #[cfg(target_os = "linux")]
-        {
-            let _ = win.set_fullscreen(false);
-        }
         let _ = win.set_position(PhysicalPosition::new(x, y));
         let _ = win.set_size(PhysicalSize::new(w, h));
     }
@@ -187,11 +211,8 @@ impl OverlayManager {
         };
 
         if next_mode.0 == Mode::Closed {
-            let _ = win.set_ignore_cursor_events(true);
-            #[cfg(target_os = "linux")]
-            {
-                let _ = win.set_fullscreen(false);
-            }
+            // The window may still be unrealized on first launch. Hiding it is
+            // enough; do not send CursorIgnoreEvents(true) for a hidden GTK window.
             let _ = win.hide();
             self.send_mode(app);
             return;
@@ -203,25 +224,15 @@ impl OverlayManager {
 
         match next_mode.0 {
             Mode::Open => {
-                let _ = win.set_ignore_cursor_events(false);
+                Self::set_click_through(app, &win, false);
                 let _ = win.set_always_on_top(true);
                 let _ = win.show();
-                #[cfg(target_os = "linux")]
-                {
-                    let _ = win.set_fullscreen(true);
-                    let _ = win.set_always_on_top(true);
-                }
                 let _ = win.set_focus();
             }
             Mode::Hud => {
-                let _ = win.set_ignore_cursor_events(true);
                 let _ = win.set_always_on_top(true);
                 let _ = win.show();
-                #[cfg(target_os = "linux")]
-                {
-                    let _ = win.set_fullscreen(true);
-                    let _ = win.set_always_on_top(true);
-                }
+                Self::set_click_through(app, &win, true);
             }
             Mode::Closed => {}
         }

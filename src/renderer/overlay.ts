@@ -29,6 +29,7 @@ let localStream: MediaStream | null = null;
 let pendingOffer: RTCSessionDescriptionInit | null = null;
 let remoteSet = false;
 let iceQueue: RTCIceCandidateInit[] = [];
+let callGeneration = 0;
 let tick: number | undefined;
 type Mode = 'closed' | 'hud' | 'open';
 let mode: Mode = 'closed';
@@ -458,8 +459,22 @@ function playRingtone(): void {
   }
 }
 
+function voiceCallUnavailableReason(): string | null {
+  // Tauri on Linux uses the system WebKitGTK WebView. Most distro builds do
+  // not expose WebRTC's RTCPeerConnection, so fail gracefully before ringing.
+  if (typeof RTCPeerConnection === 'undefined') {
+    return 'Голосовые звонки пока недоступны в Linux-сборке Tauri: WebKitGTK не предоставляет RTCPeerConnection.';
+  }
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    return 'В этом WebView недоступен доступ к микрофону.';
+  }
+  return null;
+}
+
 async function ensurePc(): Promise<RTCPeerConnection> {
   if (pc) return pc;
+  const unavailable = voiceCallUnavailableReason();
+  if (unavailable) throw new Error(unavailable);
   const conn = new RTCPeerConnection({
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
@@ -541,6 +556,8 @@ function beginCall(peer: number, phase: Phase): void {
 }
 
 async function startCall(userId: number, opts?: { groupId?: number | null; memberIds?: number[]; name?: string }): Promise<void> {
+  const unavailable = voiceCallUnavailableReason();
+  if (unavailable) return toast(unavailable, true);
   if (callState.phase !== 'idle') return toast('Сначала заверши текущий звонок', true);
   const memberIds = (opts?.memberIds ?? []).filter((id) => id && id !== userId);
   const groupId = opts?.groupId ?? 0;
@@ -550,18 +567,25 @@ async function startCall(userId: number, opts?: { groupId?: number | null; membe
   const primary = userId || memberIds[0] || 0;
   if (!primary) return toast('Нет участников для звонка', true);
   beginCall(primary, 'outgoing');
+  const generation = ++callGeneration;
   if (opts?.name) callState.name = opts.name;
   playRingtone();
+  const isCurrentCall = () => generation === callGeneration && callState.peer === primary && callState.phase === 'outgoing';
   try {
     const targets = groupId && memberIds.length ? memberIds : [primary];
     for (const tid of targets) {
+      if (!isCurrentCall()) return;
       await signal(tid, 'ring');
     }
+    if (!isCurrentCall()) return;
     // Full mesh for every remote: one RTCPeerConnection is shared for the primary; others get ring only until they answer (server fans out).
     const conn = await ensurePc();
+    if (!isCurrentCall()) { conn.close(); return; }
     const offer = await conn.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
     await conn.setLocalDescription(offer);
+    if (!isCurrentCall()) { conn.close(); return; }
     for (const tid of targets) {
+      if (!isCurrentCall()) return;
       await signal(tid, 'offer', JSON.stringify(offer));
     }
   } catch (e) {
@@ -572,6 +596,12 @@ async function startCall(userId: number, opts?: { groupId?: number | null; membe
 
 async function answerOffer(): Promise<void> {
   if (!pendingOffer) return;
+  const unavailable = voiceCallUnavailableReason();
+  if (unavailable) {
+    toast(unavailable, true);
+    await endCall(true);
+    return;
+  }
   const offer = pendingOffer;
   pendingOffer = null;
   try {
@@ -596,17 +626,19 @@ async function acceptCall(): Promise<void> {
 }
 
 async function endCall(notify: boolean): Promise<void> {
+  // Invalidate any still-running outgoing setup before resetting local state.
+  callGeneration++;
+  // Reset local state immediately. Signalling must never hold the UI hostage:
+  // a slow/offline server must not prevent the user from cancelling a call.
   stopRingtone();
-  if (callState.phase !== 'idle') playHangupTone();
+  const wasActive = callState.phase !== 'idle';
+  if (wasActive) playHangupTone();
+
   const peer = callState.peer;
   const targets = callState.memberIds.length
     ? Array.from(new Set([peer, ...callState.memberIds].filter(Boolean)))
     : (peer ? [peer] : []);
-  if (notify) {
-    for (const tid of targets) {
-      try { await signal(tid, 'hangup'); } catch { /* the other side may already be gone */ }
-    }
-  }
+
   unwatch('me');
   unwatch('peer');
   pc?.close();
@@ -620,6 +652,11 @@ async function endCall(notify: boolean): Promise<void> {
   callState.groupId = 0;
   callState.memberIds = [];
   setPhase('idle');
+
+  // Notify peers in the background after the local call has already ended.
+  if (notify && targets.length) {
+    void Promise.allSettled(targets.map((tid) => signal(tid, 'hangup')));
+  }
 }
 
 let polling = false;

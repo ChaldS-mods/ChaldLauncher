@@ -910,32 +910,15 @@ function registerIpc(s, trustedOrigins, extra) {
         const body = zod_1.z.object({ ticketId: zod_1.z.number().int().positive(), agentUserId: zod_1.z.number().int().positive() }).parse(arg);
         return s.friends.supportAssign(body.ticketId, body.agentUserId);
     });
-    // Letters to Santa (the same Chald server as friends)
+    // Letters to Ded Moroz (the same Chald server)
     handle('santa:config', () => s.friends.santaConfig());
-    handle('santa:letters', () => s.friends.santaLetters());
     handle('santa:send', (arg) => {
         const body = zod_1.z.object({
-            name: zod_1.z.string().trim().min(1).max(32),
+            name: zod_1.z.string().trim().min(1, 'Подпиши письмо').max(32),
             behavior: zod_1.z.enum(['angel', 'good', 'mixed', 'naughty']),
-            text: zod_1.z.string().trim().min(1).max(1200),
+            text: zod_1.z.string().trim().min(1, 'Напиши хотя бы пару слов').max(1200),
         }).parse(arg);
         return s.friends.santaSend(body.name, body.behavior, body.text);
-    });
-    handle('santa:admin:letters', (arg) => {
-        const body = zod_1.z.object({ year: zod_1.z.number().int().min(2000).max(2100).optional() }).parse(arg ?? {});
-        return s.friends.santaAdminLetters(body.year);
-    });
-    handle('santa:admin:reply', (arg) => {
-        const body = zod_1.z.object({ id: zod_1.z.number().int().positive(), reply: zod_1.z.string().trim().min(1).max(2000) }).parse(arg);
-        return s.friends.santaAdminReply(body.id, body.reply);
-    });
-    handle('santa:admin:generate', (arg) => {
-        const body = zod_1.z.object({ id: zod_1.z.number().int().positive() }).parse(arg);
-        return s.friends.santaAdminGenerate(body.id);
-    });
-    handle('santa:admin:generateMissing', (arg) => {
-        const body = zod_1.z.object({ year: zod_1.z.number().int().min(2000).max(2100).optional() }).parse(arg ?? {});
-        return s.friends.santaAdminGenerateMissing(body.year);
     });
     handle('overlay:toggle', () => {
         if (extra?.toggleOverlay)
