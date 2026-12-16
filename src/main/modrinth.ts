@@ -25,27 +25,32 @@ const MAX_VERSION_LIST = 150;
 // ---------------------------------------------------------------- schemas
 
 const fileSchema = z.object({
-  url: z.string().url(),
+  url: z.string(),
   filename: z.string().min(1).max(255),
   primary: z.boolean().optional(),
   size: z.number().int().nonnegative().optional(),
-  hashes: z.object({ sha1: z.string().regex(/^[0-9a-fA-F]{40}$/).optional() }).passthrough(),
+  hashes: z.object({ sha1: z.string().optional() }).passthrough().nullish().transform((v) => v ?? {}),
 });
 
 const dependencySchema = z.object({
   project_id: z.string().nullable().optional(),
   version_id: z.string().nullable().optional(),
-  dependency_type: z.string(),
+  dependency_type: z.string().optional(),
 });
+
+const versionTypeSchema = z.preprocess(
+  (v) => (v === 'release' || v === 'beta' || v === 'alpha' ? v : 'release'),
+  z.enum(['release', 'beta', 'alpha']),
+);
 
 export const mrVersionSchema = z.object({
   id: z.string(),
   project_id: z.string(),
   name: z.string().nullish().transform((v) => v ?? ''),
   version_number: z.string().nullish().transform((v) => v ?? ''),
-  version_type: z.enum(['release', 'beta', 'alpha']),
-  game_versions: z.array(z.string()),
-  loaders: z.array(z.string()),
+  version_type: versionTypeSchema,
+  game_versions: z.array(z.string()).nullish().transform((v) => v ?? []),
+  loaders: z.array(z.string()).nullish().transform((v) => v ?? []),
   files: z.array(fileSchema),
   dependencies: z.array(dependencySchema).nullish().transform((v) => v ?? []),
 });
@@ -307,7 +312,7 @@ export class ModrinthApi implements ModrinthLike {
       const out: Record<string, MrVersionDetail> = {};
       for (const [hash, v] of Object.entries(raw)) {
         const r = versionDetailSchema.safeParse(v);
-        if (r.success) out[hash] = r.data;
+        if (r.success) out[hash.toLowerCase()] = r.data;
       }
       return out;
     });

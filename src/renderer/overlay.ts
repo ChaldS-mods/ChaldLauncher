@@ -312,8 +312,9 @@ async function refresh(manual = false): Promise<void> {
     session = await call('friends:hasSession');
     if (session) {
       const [list, inv] = await Promise.all([call('friends:list'), call('friends:invites')]);
-      friends = list.friends ?? [];
-      invites = (inv.incoming ?? []) as Invite[];
+      friends = (list as any)?.friends ?? [];
+      const rawInv = inv as any;
+      invites = (rawInv?.incoming ?? rawInv?.invites ?? (Array.isArray(rawInv) ? rawInv : [])) as Invite[];
       loadError = '';
     } else {
       friends = [];
@@ -661,19 +662,26 @@ async function endCall(notify: boolean): Promise<void> {
 
 let polling = false;
 async function pollSignals(): Promise<void> {
-  if (polling || !session) return;
+  if (polling || session === false) return;
+  if (session == null && !loaded) return;
   polling = true;
   try {
-    const { signals } = await call('friends:callPoll');
+    const res = (await call('friends:callPoll')) as any;
+    const signals = (res?.signals ?? (Array.isArray(res) ? res : [])) as {
+      id: number; fromUserId: number; kind: string; payload: string; createdAt: number; groupId?: number | null;
+    }[];
     for (const s of signals ?? []) {
       const busyWithOther = callState.phase !== 'idle' && s.fromUserId !== callState.peer;
       if (busyWithOther) continue;
+      if (s.groupId && callState.groupId === 0) callState.groupId = s.groupId;
       if (s.kind === 'ring' && callState.phase === 'idle') {
         beginCall(s.fromUserId, 'incoming');
+        if (s.groupId) callState.groupId = s.groupId;
         toast(`Входящий: ${callState.name}`);
         playRingtone();
       } else if (s.kind === 'offer') {
         if (callState.phase === 'idle') beginCall(s.fromUserId, 'incoming');
+        if (s.groupId) callState.groupId = s.groupId;
         try { pendingOffer = JSON.parse(s.payload) as RTCSessionDescriptionInit; } catch { continue; }
         if (callState.phase === 'connecting') await answerOffer();
       } else if (s.kind === 'answer' && pc && callState.phase === 'outgoing') {

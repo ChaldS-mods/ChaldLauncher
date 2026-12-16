@@ -118,6 +118,7 @@ exports.DEFAULT_SETTINGS = {
     launcherImportSeen: false,
     friendsServerUrl: 'https://chaldserver.dynmap.xyz',
     developerMode: false,
+    homeStyle: 'unified',
 };
 class SettingsStore {
     file;

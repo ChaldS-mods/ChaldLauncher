@@ -68,7 +68,9 @@ export function WardrobePage() {
     try {
       const list = await call('wardrobe:list');
       setSkins(list);
-      setSelectedId((id) => (id && list.some((s) => s.id === id) ? id : list[0]?.id ?? null));
+      // Keep previous selection if still present; otherwise leave unselected
+      // (do not force the first skin — prefer the worn one via the effect below).
+      setSelectedId((id) => (id && list.some((s) => s.id === id) ? id : null));
     } catch (e) { toast('error', errMsg(e)); setSkins([]); }
   }, [toast]);
 
@@ -84,7 +86,11 @@ export function WardrobePage() {
       const r = await call('wardrobe:listCapes');
       setCapes(r.capes);
       setActiveCapeId(r.activeId);
-      setSelectedCapeId((id) => (id && r.capes.some((c) => c.id === id) ? id : r.capes[0]?.id ?? null));
+      // Prefer the active cape; otherwise keep previous selection if still valid.
+      setSelectedCapeId((id) => {
+        if (r.activeId && r.capes.some((c) => c.id === r.activeId)) return r.activeId;
+        return id && r.capes.some((c) => c.id === id) ? id : null;
+      });
     } catch (e) {
       setCapes([]);
       setCapesError(errMsg(e));
@@ -98,6 +104,14 @@ export function WardrobePage() {
   useEffect(() => {
     if (tab === 'capes' && online) void loadCapes();
   }, [tab, online, auth?.uuid, loadCapes]);
+
+  // When nothing is selected yet, auto-select the skin that is currently worn on the account
+  // (if it is present in the wardrobe). Never fall back to "first in list".
+  useEffect(() => {
+    if (selectedId || !skins?.length || !current?.dataUrl) return;
+    const worn = skins.find((s) => s.dataUrl === current.dataUrl);
+    if (worn) setSelectedId(worn.id);
+  }, [selectedId, skins, current?.dataUrl]);
 
   // Progressive cape previews: list appears immediately, thumbnails fill in as they download.
   useEffect(() => {

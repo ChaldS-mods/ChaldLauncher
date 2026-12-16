@@ -14,11 +14,13 @@ const out = path.join(root, `${folder}-sources.zip`);
 const skipDirs = new Set([
   '.git', 'node_modules', 'dist', 'target', 'release', 'payload', 'payload-src', '__pycache__', 'gen',
 ]);
-const skipFiles = /\.(o|a|so|dylib|dll|exe|msi|AppImage|appimage|chpk|zip|tar|gz|blockmap|pyc|log|mp4|webm|mov)$/i;
+const skipPaths = new Set(['rooms/data', 'rooms/.run']);
+const skipFiles = /\.(o|a|so|dylib|dll|exe|msi|AppImage|appimage|chpk|zip|tar|gz|blockmap|pyc|log|mp4|webm|mov|part)$/i;
 
 function keep(abs) {
   const rel = path.relative(root, abs).split(path.sep).join('/');
   if (!rel) return true;
+  if ([...skipPaths].some((p) => rel === p || rel.startsWith(`${p}/`))) return false;
   const parts = rel.split('/');
   if (parts.slice(0, -1).some((p) => skipDirs.has(p)) || (fs.existsSync(abs) && fs.statSync(abs).isDirectory() && skipDirs.has(parts.at(-1)))) {
     return false;

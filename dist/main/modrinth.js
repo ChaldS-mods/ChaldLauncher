@@ -72,25 +72,26 @@ const MAX_CHANGELOG_CHARS = 6_000;
 const MAX_VERSION_LIST = 150;
 // ---------------------------------------------------------------- schemas
 const fileSchema = zod_1.z.object({
-    url: zod_1.z.string().url(),
+    url: zod_1.z.string(),
     filename: zod_1.z.string().min(1).max(255),
     primary: zod_1.z.boolean().optional(),
     size: zod_1.z.number().int().nonnegative().optional(),
-    hashes: zod_1.z.object({ sha1: zod_1.z.string().regex(/^[0-9a-fA-F]{40}$/).optional() }).passthrough(),
+    hashes: zod_1.z.object({ sha1: zod_1.z.string().optional() }).passthrough().nullish().transform((v) => v ?? {}),
 });
 const dependencySchema = zod_1.z.object({
     project_id: zod_1.z.string().nullable().optional(),
     version_id: zod_1.z.string().nullable().optional(),
-    dependency_type: zod_1.z.string(),
+    dependency_type: zod_1.z.string().optional(),
 });
+const versionTypeSchema = zod_1.z.preprocess((v) => (v === 'release' || v === 'beta' || v === 'alpha' ? v : 'release'), zod_1.z.enum(['release', 'beta', 'alpha']));
 exports.mrVersionSchema = zod_1.z.object({
     id: zod_1.z.string(),
     project_id: zod_1.z.string(),
     name: zod_1.z.string().nullish().transform((v) => v ?? ''),
     version_number: zod_1.z.string().nullish().transform((v) => v ?? ''),
-    version_type: zod_1.z.enum(['release', 'beta', 'alpha']),
-    game_versions: zod_1.z.array(zod_1.z.string()),
-    loaders: zod_1.z.array(zod_1.z.string()),
+    version_type: versionTypeSchema,
+    game_versions: zod_1.z.array(zod_1.z.string()).nullish().transform((v) => v ?? []),
+    loaders: zod_1.z.array(zod_1.z.string()).nullish().transform((v) => v ?? []),
     files: zod_1.z.array(fileSchema),
     dependencies: zod_1.z.array(dependencySchema).nullish().transform((v) => v ?? []),
 });
@@ -312,7 +313,7 @@ class ModrinthApi {
             for (const [hash, v] of Object.entries(raw)) {
                 const r = versionDetailSchema.safeParse(v);
                 if (r.success)
-                    out[hash] = r.data;
+                    out[hash.toLowerCase()] = r.data;
             }
             return out;
         });

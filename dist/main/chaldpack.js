@@ -50,6 +50,7 @@ const errors_1 = require("./errors");
 const download_1 = require("./download");
 const modrinth_1 = require("./modrinth");
 const storage_1 = require("./storage");
+const curseforge_1 = require("./curseforge");
 /**
  * `.chaldlauncher` is a zip with:
  *   chaldlauncher.json   what to download (Modrinth files, with SHA-1) and what the instance is
@@ -280,7 +281,6 @@ async function identifyOutsideFilesCf(o, already, notices) {
     const cf = o.cfApi;
     if (!cf)
         return [];
-    const { cfFingerprint } = await import('./curseforge.js');
     const candidates = [];
     for (const dir of CONTENT_DIRS) {
         let dirents;
@@ -309,7 +309,7 @@ async function identifyOutsideFilesCf(o, already, notices) {
         try {
             const abs = path.join(o.gameDir, rel);
             const buf = await fs.readFile(abs);
-            const fp = cfFingerprint(buf);
+            const fp = (0, curseforge_1.cfFingerprint)(buf);
             const sha1 = (await sha1Of(abs)).toLowerCase();
             const list = byFp.get(fp) ?? [];
             list.push({ rel, sha1, size: buf.length });
@@ -429,23 +429,37 @@ async function exportInstance(o) {
     //     launcher, ...): recognise them on Modrinth by SHA-1 and list them instead of packing the jar
     let identified = 0;
     if (o.api.identify) {
-        const found = await identifyOutsideFiles(o, downloaded, notices);
-        for (const d of found) {
-            downloads.push({ ...d, source: 'modrinth' });
-            downloaded.add(d.path);
+        try {
+            const found = await identifyOutsideFiles(o, downloaded, notices);
+            for (const d of found) {
+                downloads.push({ ...d, source: 'modrinth' });
+                downloaded.add(d.path);
+            }
+            identified = found.length;
         }
-        identified = found.length;
+        catch (e) {
+            if (o.signal?.aborted)
+                throw e;
+            notices.push(`Не удалось определить файлы на Modrinth, они будут упакованы в архив: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`);
+        }
     }
     // 1c. remaining jars: try CurseForge fingerprints
     let identifiedCf = 0;
     if (o.cfApi) {
-        const foundCf = await identifyOutsideFilesCf(o, downloaded, notices);
-        for (const d of foundCf) {
-            downloads.push(d);
-            downloaded.add(d.path);
+        try {
+            const foundCf = await identifyOutsideFilesCf(o, downloaded, notices);
+            for (const d of foundCf) {
+                downloads.push(d);
+                downloaded.add(d.path);
+            }
+            identifiedCf = foundCf.length;
+            identified += identifiedCf;
         }
-        identifiedCf = foundCf.length;
-        identified += identifiedCf;
+        catch (e) {
+            if (o.signal?.aborted)
+                throw e;
+            notices.push(`Не удалось определить файлы на CurseForge, они будут упакованы в архив: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`);
+        }
     }
     downloads.sort((a, b) => a.path.localeCompare(b.path));
     // 2. everything else goes into the archive

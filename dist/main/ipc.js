@@ -320,7 +320,12 @@ function registerIpc(s, trustedOrigins, extra) {
     });
     handle('settings:get', () => s.settings.get());
     handle('settings:set', async (arg) => {
-        const patch = schemas_1.appSettingsPatchSchema.parse(arg);
+        // Unknown keys are rejected by the strict schema instead of silently changing nothing.
+        const parsed = schemas_1.appSettingsPatchSchema.safeParse(arg);
+        if (!parsed.success) {
+            throw new errors_1.AppError('SETTINGS_INVALID', parsed.error.issues[0]?.message ?? 'Некорректные настройки');
+        }
+        const patch = parsed.data;
         const next = await s.settings.set(patch);
         s.closeBehavior = next.closeBehavior;
         (0, dns_1.configureDns)({ mode: next.dnsMode, servers: next.dnsServers, dohUrl: next.dnsDohUrl });
@@ -968,7 +973,13 @@ function registerIpc(s, trustedOrigins, extra) {
     handle('auth:cancel', () => s.auth.cancel());
     handle('auth:logout', () => s.auth.logout());
     handle('auth:setOffline', (arg) => s.auth.setOffline(zod_1.z.object({ name: schemas_1.offlineNameSchema }).parse(arg).name));
-    handle('game:launch', (arg) => s.games.launch(idArg.parse(arg).id));
+    handle('game:launch', async (arg, e) => {
+        await s.games.launch(idArg.parse(arg).id);
+        // The game window is about to take the screen: step aside instead of covering it.
+        const w = winOf(e);
+        if (w && !w.isDestroyed())
+            w.minimize();
+    });
     handle('game:stop', (arg) => s.games.stop(idArg.parse(arg).id));
     handle('game:logs', (arg) => s.games.getLogs(idArg.parse(arg).id));
     handle('game:crashLogs', async (arg) => s.games.getCrashLogs(idArg.parse(arg).id));

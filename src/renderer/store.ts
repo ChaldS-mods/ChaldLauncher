@@ -8,7 +8,7 @@ import { ApiError, call, errMsg, on } from './api';
 import { t } from './i18n';
 import { headFromSkin } from './skinHead';
 
-export type Page = 'home' | 'instances' | 'servers' | 'versions' | 'mods' | 'resourcepacks' | 'wardrobe' | 'friends' | 'support' | 'santa' | 'ai' | 'studio' | 'plugins' | 'modrinth' | 'console' | 'improvements' | 'mojang' | 'settings';
+export type Page = 'home' | 'instances' | 'servers' | 'versions' | 'mods' | 'resourcepacks' | 'wardrobe' | 'friends' | 'profile' | 'support' | 'santa' | 'ai' | 'studio' | 'plugins' | 'modrinth' | 'console' | 'improvements' | 'mojang' | 'settings';
 export interface Toast { id: number; kind: 'ok' | 'error' | 'info'; text: string }
 export type RepairReason = 'crash' | 'missing_mod' | 'incompatibility';
 export interface RepairOffer {
@@ -213,7 +213,7 @@ export const useStore = create<State>((set, get) => ({
   instances: [],
   instancesLoaded: false,
   selectedId: null,
-  page: 'instances',
+  page: 'home',
   pluginPageId: null,
   consoleTab: 'game',
   modrinthType: 'mod',
@@ -244,7 +244,22 @@ export const useStore = create<State>((set, get) => ({
     initialized = true;
     try {
       const [info, settings, auth] = await Promise.all([call('app:info'), call('settings:get'), call('auth:state')]);
-      set({ info, settings, auth, selectedId: settings.lastInstanceId });
+      // Ensure «Главная» is never left hidden from an earlier patch.
+      let nextSettings = settings;
+      if (settings.hiddenPages?.includes('home')) {
+        const hiddenPages = settings.hiddenPages.filter((p) => p !== 'home');
+        nextSettings = { ...settings, hiddenPages };
+        void get().saveSettings({ hiddenPages }).catch(() => undefined);
+      }
+      set({ info, settings: nextSettings, auth, selectedId: settings.lastInstanceId, page: 'home' });
+      // Show cached head immediately (before network) so the avatar is not empty/Steve on boot.
+      if (auth?.loggedIn && auth.mode === 'microsoft') {
+        const key = `chald.head.${auth.uuid ?? auth.name ?? ''}`;
+        try {
+          const cached = localStorage.getItem(key);
+          if (cached) set({ headUrl: cached });
+        } catch { /* storage unavailable */ }
+      }
       void get().refreshHead();
       await get().refreshInstances();
       const { instances, selectedId } = get();
@@ -337,8 +352,8 @@ export const useStore = create<State>((set, get) => ({
   go(page, opts) {
     // Studio only exists in developer mode; ignore stale/programmatic navigation when it is off.
     if ((page === 'studio' || page === 'plugins') && get().settings?.developerMode !== true) return;
-    // The temporary Santa page has no separate Discord status; report it as the main menu.
-    void call('presence:page', page === 'santa' ? 'home' : page).catch(() => undefined);
+    // The temporary Santa page and the profile have no separate Discord status; report them as the main menu.
+    void call('presence:page', page === 'santa' || page === 'profile' ? 'home' : page).catch(() => undefined);
     set({ page, pluginPageId: null, ...(opts?.consoleTab ? { consoleTab: opts.consoleTab } : {}), ...(opts?.modrinthType ? { modrinthType: opts.modrinthType } : {}) });
   },
 
@@ -402,8 +417,8 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     const key = `chald.head.${a.uuid ?? a.name ?? ''}`;
+    // Always paint the cached head first so UI never waits on the network.
     if (!get().headUrl) {
-      // the last known head appears at once, the fresh one replaces it when it arrives
       try { const c = localStorage.getItem(key); if (c) set({ headUrl: c }); } catch { /* storage unavailable */ }
     }
     try {
@@ -419,7 +434,7 @@ export const useStore = create<State>((set, get) => ({
       set({ headUrl: url });
       try { localStorage.setItem(key, url); } catch { /* storage unavailable */ }
     } catch {
-      /* no network or no skin: keep the previous head or the icon */
+      /* no network or no skin: keep the previous (cached) head or the icon */
     }
   },
   async setHeadFromSkin(skinDataUrl) {

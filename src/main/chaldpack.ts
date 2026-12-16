@@ -7,6 +7,7 @@ import { AppError } from './errors';
 import { hashFile, runPool } from './download';
 import { type ModrinthLike, type MrVersionDetail, type PackPlan, readInstalled, safePackPath } from './modrinth';
 import { exists } from './storage';
+import { cfFingerprint } from './curseforge';
 
 /**
  * `.chaldlauncher` is a zip with:
@@ -255,7 +256,6 @@ async function identifyOutsideFilesCf(
 ): Promise<ChaldPack['files']> {
   const cf = o.cfApi;
   if (!cf) return [];
-  const { cfFingerprint } = await import('./curseforge.js');
   const candidates: string[] = [];
   for (const dir of CONTENT_DIRS) {
     let dirents;
@@ -389,23 +389,33 @@ export async function exportInstance(o: ExportOptions): Promise<ExportResult> {
   //     launcher, ...): recognise them on Modrinth by SHA-1 and list them instead of packing the jar
   let identified = 0;
   if (o.api.identify) {
-    const found = await identifyOutsideFiles(o, downloaded, notices);
-    for (const d of found) {
-      downloads.push({ ...d, source: 'modrinth' as const });
-      downloaded.add(d.path);
+    try {
+      const found = await identifyOutsideFiles(o, downloaded, notices);
+      for (const d of found) {
+        downloads.push({ ...d, source: 'modrinth' as const });
+        downloaded.add(d.path);
+      }
+      identified = found.length;
+    } catch (e) {
+      if (o.signal?.aborted) throw e;
+      notices.push(`Не удалось определить файлы на Modrinth, они будут упакованы в архив: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`);
     }
-    identified = found.length;
   }
   // 1c. remaining jars: try CurseForge fingerprints
   let identifiedCf = 0;
   if (o.cfApi) {
-    const foundCf = await identifyOutsideFilesCf(o, downloaded, notices);
-    for (const d of foundCf) {
-      downloads.push(d);
-      downloaded.add(d.path);
+    try {
+      const foundCf = await identifyOutsideFilesCf(o, downloaded, notices);
+      for (const d of foundCf) {
+        downloads.push(d);
+        downloaded.add(d.path);
+      }
+      identifiedCf = foundCf.length;
+      identified += identifiedCf;
+    } catch (e) {
+      if (o.signal?.aborted) throw e;
+      notices.push(`Не удалось определить файлы на CurseForge, они будут упакованы в архив: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`);
     }
-    identifiedCf = foundCf.length;
-    identified += identifiedCf;
   }
   downloads.sort((a, b) => a.path.localeCompare(b.path));
 

@@ -1,0 +1,13 @@
+{
+  "name": "chald-rooms",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chald Rooms — temporary Minecraft rooms with a coordinator, relay nodes and a browser admin panel",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "coordinator": "node src/coordinator-cli.js",
+    "node": "node src/node-agent.js"
+  }
+}

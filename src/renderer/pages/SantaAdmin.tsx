@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { SantaAdminResult, SantaLetter } from '../../shared/types';
+import type { SantaAdminLetter, SantaAdminResult, SantaLetter } from '../../shared/types';
 import { call, errMsg } from '../api';
 import { Icon } from '../components/Icon';
 import { Skeleton } from '../components/ui';
@@ -140,7 +140,7 @@ export function SantaAdminPage() {
     : '—';
 
   const behavior = (value: string) => nyT(`ny.behavior.${BEHAVIORS.includes(value as typeof BEHAVIORS[number]) ? value : 'mixed'}`);
-  const author = (letter: SantaLetter) => letter.userName || letter.userMcName || letter.userChaldId || '—';
+  const author = (letter: SantaAdminLetter) => letter.userName || letter.userMcName || letter.userChaldId || '—';
 
   return (
     <div className="page page--ny-admin">

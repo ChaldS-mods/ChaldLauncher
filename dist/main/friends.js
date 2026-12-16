@@ -293,6 +293,15 @@ class FriendsService {
         });
     }
     // ===================== Technical support =====================
+    async getProfile() {
+        return this.request('GET', '/chaldfriends/v1/me/profile');
+    }
+    async claimDailyReward() {
+        return this.request('POST', '/chaldfriends/v1/rewards/daily');
+    }
+    async listRewards() {
+        return this.request('GET', '/chaldfriends/v1/rewards');
+    }
     async supportConfig() {
         return this.request('GET', '/chaldfriends/v1/support/config');
     }

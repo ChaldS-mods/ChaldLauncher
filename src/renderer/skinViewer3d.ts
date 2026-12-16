@@ -9,6 +9,9 @@ import {
 } from '../shared/skin3d';
 
 const TEX = 64;
+/** The viewer is decoration, not a game: ~30 fps is smooth enough and halves the GPU work. */
+const FRAME_MS = 1000 / 30;
+const MAX_PIXEL_RATIO = 1.5;
 
 /** A 64x64 canvas with the skin; old 64x32 skins get their left limbs mirrored from the right ones. */
 export function skinCanvas(img: CanvasImageSource & { width: number; height: number }): { canvas: HTMLCanvasElement; hatUsed: boolean } {
@@ -72,7 +75,12 @@ export class SkinViewer3D {
   private capeHang: Group | null = null;
   private accessoryMode: 'none' | 'cape' | 'elytra' = 'none';
   private raf = 0;
-  private t0 = performance.now();
+  private running = false;
+  /** false while the window is minimised/unfocused or the player is in another window */
+  private focused = true;
+  private inView = true;
+  private time = 0;
+  private lastFrame = 0;
   private yaw = -0.55;
   private pitch = 0.12;
   private dist = 74;
@@ -84,11 +92,13 @@ export class SkinViewer3D {
   walk = true;
   autoRotate = true;
   private ro: ResizeObserver | null = null;
+  private io: IntersectionObserver | null = null;
   private off: (() => void)[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // `low-power` keeps hybrid laptops on the integrated GPU instead of waking the discrete one for a 3D preview.
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.scene.add(new AmbientLight(0xffffff, 2.1));
     const sun = new DirectionalLight(0xffffff, 1.1);
@@ -119,9 +129,48 @@ export class SkinViewer3D {
       this.ro = new ResizeObserver(() => this.resize());
       this.ro.observe(canvas.parentElement);
     }
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.io = new IntersectionObserver((entries) => {
+        this.inView = entries.some((entry) => entry.isIntersecting);
+        this.syncRunning();
+      });
+      this.io.observe(canvas);
+    }
+    // No point in rendering frames nobody can see: minimised window, another app in front, scrolled away.
+    this.focused = true;
+    const onVisibility = () => this.syncRunning();
+    const onBlur = () => { this.focused = false; this.syncRunning(); };
+    const onFocus = () => { this.focused = true; this.syncRunning(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    this.off.push(() => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+    });
     this.resize();
     this.loop = this.loop.bind(this);
+    this.syncRunning();
+  }
+
+  private syncRunning(): void {
+    const active = this.focused && !document.hidden && this.inView;
+    if (active) this.start();
+    else this.stop();
+  }
+
+  private start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.lastFrame = 0;
     this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private stop(): void {
+    this.running = false;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
   }
 
   resize(): void {
@@ -274,19 +323,24 @@ export class SkinViewer3D {
     this.model = null; this.texture = null; this.limbs = {};
   }
 
-  private loop(): void {
+  private loop(now: number): void {
+    if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
-    const t = (performance.now() - this.t0) / 1000;
-    if (this.autoRotate) this.yaw += 0.008;
-    this.swing += ((this.walk ? 1 : 0) - this.swing) * 0.12;
-    const a = Math.sin(t * 3.2) * 0.55 * this.swing;
+    if (now - this.lastFrame < FRAME_MS) return;
+    // Delta time keeps the turn and the walk speed identical at any real frame rate.
+    const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : FRAME_MS / 1000;
+    this.lastFrame = now;
+    this.time += dt;
+    if (this.autoRotate) this.yaw += 0.48 * dt;
+    this.swing += ((this.walk ? 1 : 0) - this.swing) * Math.min(1, dt * 7.5);
+    const a = Math.sin(this.time * 3.2) * 0.55 * this.swing;
     const L = this.limbs;
     if (L.rightArm) L.rightArm.rotation.x = a;
     if (L.leftArm) L.leftArm.rotation.x = -a;
     if (L.rightLeg) L.rightLeg.rotation.x = -a;
     if (L.leftLeg) L.leftLeg.rotation.x = a;
     // the cape lifts a little with every step
-    if (this.capeHang) this.capeHang.rotation.x = CAPE_REST_ANGLE + this.swing * (0.5 + 0.5 * Math.sin(t * 6.4)) * 0.22;
+    if (this.capeHang) this.capeHang.rotation.x = CAPE_REST_ANGLE + this.swing * (0.5 + 0.5 * Math.sin(this.time * 6.4)) * 0.22;
     this.pivot.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     this.camera.position.set(0, 16 + 2, this.dist);
     this.camera.lookAt(0, 16, 0);
@@ -294,8 +348,9 @@ export class SkinViewer3D {
   }
 
   dispose(): void {
-    cancelAnimationFrame(this.raf);
+    this.stop();
     this.ro?.disconnect();
+    this.io?.disconnect();
     this.off.forEach((f) => f());
     this.clearCape();
     this.clearModel();

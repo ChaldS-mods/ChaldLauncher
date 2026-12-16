@@ -1,0 +1,522 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { SkinVariant } from '../../shared/skin';
+import { call, on } from '../api';
+import { DownloadDetailsButton } from '../components/DownloadDetailsButton';
+import { FriendsPanel, InstancesPanel, ModsPanel, WardrobePanel } from '../components/HomePanels';
+import { Icon } from '../components/Icon';
+import { NewYearCountdown, NewYearLetter, NewYearTabs } from '../components/NewYear';
+import { SkinViewer3D } from '../components/SkinViewer3D';
+import { Cover, ProgressBar } from '../components/ui';
+import { useI18n } from '../i18n';
+import { useNewYear, useNyStore } from '../newYear';
+import { sanitizeHtml } from '../sanitize';
+import { activeOp, useStore } from '../store';
+import { formatDate, formatPlayTime, kindLabel, loaderText, stateText } from '../util';
+
+interface HeroSkin { dataUrl: string; variant: SkinVariant }
+interface HeroState { skin: HeroSkin; cape: string | null }
+
+/** A small built-in Steve so the stage always shows a character, even with an empty wardrobe. */
+const DEFAULT_SKIN: HeroSkin = {
+  variant: 'classic',
+  dataUrl:
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABvklEQVR4nO2bMUsDQRCF5ySNGGwCFjaKio2ChVbnHxAFf8BVNqltLMTCwsLa3iZVSgtBEeyv00pEgoqCWKUKBkutBPc0M3dsLi+67+uWWeZeHpNhsreJ0sP6hygcNM+0sOwnG2rcIt47jrwSeDKCfPgwQAPQAtDQALQANDQALQBNtLY4qc4BZXNx88o5AEnF2mBNetakOOzkqoCd21VZ2j7quf7LmD3gewW07p9lfm7KiftWAHsAGLMHfHF6fiUiInettoiIbK4vl6NowOQ24L984CxR9jwgabw7G5pbo4USxm+zajytPhTKZ+X3zRd8D6ABaAFoooWVXXUO6HZenHW2J/z4zk/P6E98eiy23yKTr2hPCL4CaABaABoagBaAhgagBaChAWgBaCq16rW6oduZGJCU30nbl2o8Fv3Xp0XwFQA9j8uDdX/Bl+ArgAagBaChAWgBaGgAWgAaGoAWgIYGoAWgoQFoAWhoAFoAmtwXJHpR/v0C/V2f7/8Ngq8AGoAWgMa7B9RPas56bNyNJw2/+wWxuGvrlLgowVcADUALQEMD0ALQ0AC0ADQ0AC0Ajfck2O/7Bf2e9CyCr4BPfURcKc6IAFgAAAAASUVORK5CYII=',
+};
+
+const HERO_CACHE_KEY = 'chald.home.hero.v2';
+
+/** Last skin (and cape) is cached, so the hero never comes up empty even without a wardrobe. */
+function readHeroCache(): HeroState {
+  try {
+    const raw = localStorage.getItem(HERO_CACHE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as { skin?: Partial<HeroSkin>; cape?: unknown };
+      if (saved.skin && typeof saved.skin.dataUrl === 'string' && saved.skin.dataUrl) {
+        return {
+          skin: { dataUrl: saved.skin.dataUrl, variant: saved.skin.variant === 'slim' ? 'slim' : 'classic' },
+          cape: typeof saved.cape === 'string' && saved.cape ? saved.cape : null,
+        };
+      }
+    }
+  } catch {
+    // private mode / corrupted cache: fall back to the built-in character
+  }
+  return { skin: DEFAULT_SKIN, cape: null };
+}
+
+function writeHeroCache(hero: HeroState): void {
+  try {
+    localStorage.setItem(HERO_CACHE_KEY, JSON.stringify(hero));
+  } catch {
+    // storage full or disabled: the in-memory character still works
+  }
+}
+
+/** The shrine character: the skin actually worn on the account, cached for instant/offline starts, plus the active cape. */
+function useHero(): HeroState {
+  const auth = useStore((s) => s.auth);
+  const online = auth?.mode === 'microsoft' && auth.loggedIn;
+  const [hero, setHero] = useState<HeroState>(readHeroCache);
+  const heroRef = useRef(hero);
+  heroRef.current = hero;
+
+  useEffect(() => {
+    let dead = false;
+    const patch = (next: Partial<HeroState>) => {
+      if (dead) return;
+      const merged = { ...heroRef.current, ...next };
+      heroRef.current = merged;
+      writeHeroCache(merged);
+      setHero(merged);
+    };
+
+    // Only the skin actually worn on the account is shown. Never auto-pick the first wardrobe skin:
+    // a saved skin is not equipped until it is applied. The cached skin covers slow/offline starts.
+    if (online) {
+      void (async () => {
+        try {
+          const cur = await call('wardrobe:current');
+          if (dead) return;
+          patch({ skin: cur?.dataUrl ? { dataUrl: cur.dataUrl, variant: cur.variant } : DEFAULT_SKIN });
+        } catch {
+          // keep the cached skin: it is the last one that was really worn
+        }
+      })();
+    }
+
+    // The wardrobe panel updates the hero right after the user equips a skin.
+    const onSkin = (e: Event) => {
+      const detail = (e as CustomEvent<Partial<HeroSkin>>).detail;
+      if (detail && typeof detail.dataUrl === 'string' && detail.dataUrl) {
+        patch({ skin: { dataUrl: detail.dataUrl, variant: detail.variant === 'slim' ? 'slim' : 'classic' } });
+      }
+    };
+    window.addEventListener('chald:hero-skin', onSkin);
+
+    if (!online) {
+      return () => {
+        dead = true;
+        window.removeEventListener('chald:hero-skin', onSkin);
+      };
+    }
+
+    // The official cape belongs to the Microsoft profile; its texture arrives separately.
+    // Previews are collected even before the profile answers, so a fast download is not lost.
+    let activeCapeId: string | null = null;
+    const capeTextures = new Map<string, string>();
+    const offPreview = on('wardrobe:capePreview', ({ id, dataUrl }) => {
+      if (!dataUrl) return;
+      capeTextures.set(id, dataUrl);
+      if (id === activeCapeId) patch({ cape: dataUrl });
+    });
+    void (async () => {
+      try {
+        const r = await call('wardrobe:listCapes');
+        activeCapeId = r.activeId;
+        if (!r.activeId) {
+          patch({ cape: null }); // the cape was removed on the account
+          return;
+        }
+        const active = r.capes.find((c) => c.id === r.activeId);
+        const texture = capeTextures.get(r.activeId) ?? active?.dataUrl;
+        if (texture) patch({ cape: texture });
+      } catch {
+        // offline / no account: the cached cape is still better than nothing
+      }
+    })();
+
+    return () => {
+      dead = true;
+      window.removeEventListener('chald:hero-skin', onSkin);
+      offPreview();
+    };
+  }, [online, auth?.uuid]);
+
+  return hero;
+}
+
+
+type HomePanel = 'instances' | 'mods' | 'friends' | 'wardrobe';
+
+/**
+ * Flyout anchored to a rail tile. It is positioned in viewport coordinates and clamped to
+ * the window, so a tall panel (e.g. mods) can never run off the top/right edge.
+ */
+function RailPop({ anchor, label, children }: { anchor: HTMLElement | null; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !anchor) return;
+    const place = () => {
+      const a = anchor.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const gap = 14;
+      const margin = 12;
+      const topMargin = 64; // keep the panel below the title bar
+      const bottomMargin = 40; // and above the status bar
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const narrow = vw <= 860;
+      const left = narrow
+        ? Math.min(Math.max(margin, a.left), vw - r.width - margin)
+        : Math.min(Math.max(margin, a.right + gap), vw - r.width - margin);
+      const top = narrow
+        ? Math.min(Math.max(topMargin, a.bottom + 12), vh - r.height - bottomMargin)
+        : Math.min(Math.max(topMargin, a.top + a.height / 2 - r.height / 2), vh - r.height - bottomMargin);
+      setPos({ left: Math.round(left), top: Math.round(top) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    ro.observe(anchor);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      ro.disconnect();
+    };
+  }, [anchor]);
+
+  return (
+    <aside
+      ref={ref}
+      className="home-pop home-pop--rail"
+      role="region"
+      aria-label={label}
+      style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
+    >
+      {children}
+    </aside>
+  );
+}
+
+export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
+  const instances = useStore((s) => s.instances);
+  const selected = useStore((s) => s.selected());
+  const auth = useStore((s) => s.auth);
+  const headUrl = useStore((s) => s.headUrl);
+  const update = useStore((s) => s.update);
+  const ops = useStore((s) => s.ops);
+  const { openWizard, go, select, play, stop } = useStore.getState();
+  const { t } = useI18n();
+  const [panel, setPanel] = useState<HomePanel | null>(null);
+  const wardrobeRef = useRef<HTMLDivElement>(null);
+  const friendsRef = useRef<HTMLDivElement>(null);
+  const modsRef = useRef<HTMLDivElement>(null);
+
+  // Escape closes the in-place panel, like any other dialog.
+  useEffect(() => {
+    if (!panel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPanel(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [panel]);
+
+  // A click outside the open panel closes it; clicks on the triggers are handled by the click itself.
+  useEffect(() => {
+    if (!panel) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('.home-pop, .overlay')) return;
+      if (target.closest('.home__railSlot, .home__dockArea, .status-row')) return;
+      setPanel(null);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [panel]);
+
+  useEffect(() => {
+    if (!enhanced) setPanel(null);
+  }, [enhanced]);
+
+  const openPanel = (next: HomePanel) => {
+    if (!enhanced) {
+      go(next);
+      return;
+    }
+    setPanel((cur) => (cur === next ? null : next));
+  };
+
+  const openPage = (page: 'instances' | 'mods' | 'friends' | 'wardrobe') => {
+    setPanel(null);
+    go(page);
+  };
+
+  const panelMeta: Record<HomePanel, { icon: string; title: string; hint: string }> = {
+    instances: { icon: 'cube', title: t('home.allInstances'), hint: t('home.sheet.instancesHint') },
+    mods: { icon: 'puzzle', title: t('nav.mods'), hint: t('home.sheet.modsHint') },
+    friends: { icon: 'user', title: t('nav.friends'), hint: t('home.sheet.friendsHint') },
+    wardrobe: { icon: 'shirt', title: t('nav.wardrobe'), hint: t('home.sheet.wardrobeHint') },
+  };
+
+  /** Shared card frame: the same header/body chrome as the launcher's modal panels. */
+  const panelCard = (kind: HomePanel) => {
+    const m = panelMeta[kind];
+    return (
+      <>
+        <header className="home-pop__head">
+          <span className="home-pop__icon"><Icon name={m.icon} size={18} /></span>
+          <div className="home-pop__title">
+            <h2>{m.title}</h2>
+            <small>{m.hint}</small>
+          </div>
+          <button className="icon-btn" onClick={() => openPage(kind)} aria-label={t('home.sheet.openPage')} title={t('home.sheet.openPage')}>
+            <Icon name="chevron" />
+          </button>
+          <button className="icon-btn" onClick={() => setPanel(null)} aria-label={t('action.close')} title={t('action.close')}>
+            <Icon name="x" />
+          </button>
+        </header>
+        <div className="home-pop__body">
+          {kind === 'instances' && <InstancesPanel onPlay={() => setPanel(null)} />}
+          {kind === 'mods' && <ModsPanel />}
+          {kind === 'friends' && <FriendsPanel onOpenPage={() => openPage('friends')} />}
+          {kind === 'wardrobe' && <WardrobePanel />}
+        </div>
+      </>
+    );
+  };
+
+  /** The panels live next to their trigger: a flyout by the rail tile, the builds list above the dock. */
+  const renderRailPanel = (kind: HomePanel, anchor: HTMLElement | null) => {
+    if (!enhanced || panel !== kind) return null;
+    return <RailPop anchor={anchor} label={panelMeta[kind].title}>{panelCard(kind)}</RailPop>;
+  };
+
+  const renderDockPanel = () => {
+    if (!enhanced || panel !== 'instances') return null;
+    return (
+      <aside className="home-pop home-pop--dock" role="region" aria-label={panelMeta.instances.title}>
+        {panelCard('instances')}
+      </aside>
+    );
+  };
+
+  const customHtml = useStore((s) => s.settings?.customHtml) ?? '';
+  const hero = useHero();
+  const newYear = useNewYear();
+  const nyTab = useNyStore((s) => s.homeTab);
+  const showLetter = newYear && nyTab === 'letter';
+
+  const op = selected ? activeOp(ops, selected.id) : null;
+  const recent = [...instances]
+    .filter((i) => i.lastPlayedAt && i.id !== selected?.id)
+    .sort((a, b) => (b.lastPlayedAt ?? '').localeCompare(a.lastPlayedAt ?? ''))
+    .slice(0, 3);
+
+  // arrows on the dock walk through the instance list without leaving the home page
+  const index = selected ? instances.findIndex((i) => i.id === selected.id) : -1;
+  const step = (d: number) => {
+    if (instances.length < 2) return;
+    const next = instances[(index + d + instances.length) % instances.length];
+    if (next) select(next.id);
+  };
+
+  const ready = selected?.state === 'ready';
+  const busy = selected?.state === 'installing' || !!op;
+  const accountName: string = (auth?.loggedIn ? auth.name : null) ?? (auth?.mode === 'offline' ? t('auth.enterName') : t('auth.signIn'));
+  const updateText = !update || !update.configured
+    ? t('update.check')
+    : update.hasUpdate ? `${t('update.available')} ${update.latest}` : t('update.upToDate');
+
+  return (
+    <div className={`home${showLetter ? ' home--letter' : ''}`}>
+      {newYear && (
+        <div className="home__top">
+          <NewYearTabs />
+          <NewYearCountdown />
+        </div>
+      )}
+
+      {showLetter ? (
+        <div className="home__scroll"><div className="page page--ny-letter"><NewYearLetter /></div></div>
+      ) : (
+        <>
+          <div className="home__stage">
+            {/* ---- left: big shortcuts ---- */}
+            <nav className="home__rail" aria-label={t('nav.home')}>
+              <div className="home__railSlot" ref={wardrobeRef}>
+                <button className={`tile tile--skin${panel === 'wardrobe' ? ' is-open' : ''}`} onClick={() => openPanel('wardrobe')}>
+                  <span className="tile__art">
+                    {headUrl ? <img src={headUrl} alt="" draggable={false} /> : <Icon name="shirt" size={30} />}
+                  </span>
+                  <span className="tile__text">
+                    <strong>{t('nav.wardrobe')}</strong>
+                    <small>{accountName}</small>
+                  </span>
+                </button>
+                {renderRailPanel('wardrobe', wardrobeRef.current)}
+              </div>
+              <div className="home__railSlot" ref={friendsRef}>
+                <button className={`tile tile--friends${panel === 'friends' ? ' is-open' : ''}`} onClick={() => openPanel('friends')}>
+                  <span className="tile__art"><Icon name="user" size={30} /></span>
+                  <span className="tile__text">
+                    <strong>{t('nav.friends')}</strong>
+                    <small>{t('nav.profile')}</small>
+                  </span>
+                </button>
+                {renderRailPanel('friends', friendsRef.current)}
+              </div>
+              <div className="home__railSlot" ref={modsRef}>
+                <button className={`tile tile--mods${panel === 'mods' ? ' is-open' : ''}`} onClick={() => openPanel('mods')}>
+                  <span className="tile__art"><Icon name="puzzle" size={30} /></span>
+                  <span className="tile__text">
+                    <strong>{t('nav.mods')}</strong>
+                    <small>{selected ? `${selected.modCount}` : '—'}</small>
+                  </span>
+                </button>
+                {renderRailPanel('mods', modsRef.current)}
+              </div>
+            </nav>
+
+            {/* ---- center: the character ---- */}
+            <section className="home__hero" aria-label={accountName}>
+              <div className="hero-glow" aria-hidden="true" />
+              <div className="hero-figure">
+                <SkinViewer3D
+                  dataUrl={hero.skin.dataUrl}
+                  variant={hero.skin.variant}
+                  walk={false}
+                  label={accountName}
+                  capeDataUrl={hero.cape}
+                  accessoryMode="cape"
+                />
+              </div>
+              <div className="hero-pedestal" aria-hidden="true" />
+              <button className="hero-name" onClick={() => go('settings')} title={t('settings.account')}>
+                {headUrl && <img src={headUrl} alt="" draggable={false} />}
+                <span>{accountName}</span>
+                {auth?.mode === 'offline' && <span className="badge badge--warn">{t('auth.offline')}</span>}
+              </button>
+            </section>
+
+            {/* ---- right: recent builds and status ---- */}
+            <aside className="home__side">
+              {recent.length > 0 && (
+                <section className="side-card">
+                  <h3>{t('home.recent')}</h3>
+                  <div className="side-list">
+                    {recent.map((i) => (
+                      <button key={i.id} className="recent__item" onClick={() => select(i.id)}>
+                        <Cover inst={i} className="cover--mini" />
+                        <span>
+                          <strong>{i.name}</strong>
+                          <small>{i.mcVersion} · {formatDate(i.lastPlayedAt)}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <section className="side-card side-card--status">
+                {enhanced && (
+                  <button className="status-row" onClick={() => openPanel('instances')}>
+                    <span className="status-row__icon"><Icon name="cube" size={16} /></span>
+                    <span className="status-row__text">
+                      <small>{t('nav.instances')}</small>
+                      <strong>{t('home.allInstances')}</strong>
+                    </span>
+                  </button>
+                )}
+                <button className="status-row" onClick={() => go('settings')}>
+                  <span className="status-row__icon"><Icon name="refresh" size={16} /></span>
+                  <span className="status-row__text">
+                    <small>{t('settings.updates')}</small>
+                    <strong className={update?.hasUpdate ? 'is-accent' : ''}>{updateText}</strong>
+                  </span>
+                </button>
+                <button className="status-row" onClick={() => go('console', { consoleTab: 'network' })}>
+                  <span className="status-row__icon"><Icon name="shield" size={16} /></span>
+                  <span className="status-row__text">
+                    <small>{t('console.network')}</small>
+                    <strong>{t('console.title')}</strong>
+                  </span>
+                </button>
+              </section>
+              {customHtml.trim() && <div className="custom-html" dangerouslySetInnerHTML={{ __html: sanitizeHtml(customHtml) }} />}
+            </aside>
+          </div>
+
+          {/* ---- bottom dock: what to play + the big button ---- */}
+          <div className="home__dockArea">
+            {renderDockPanel()}
+            <div className="dock">
+            {instances.length === 0 || !selected ? (
+              <>
+                <div className="dock__pick dock__pick--empty">
+                  <span className="dock__cover"><Icon name="cube" size={34} /></span>
+                  <span className="dock__info">
+                    <strong>{t('home.welcome')}</strong>
+                    <small>{t('home.noInstancesHint')}</small>
+                  </span>
+                </div>
+                <button className="play" onClick={() => openWizard()}>
+                  <Icon name="plus" size={26} /> {t('home.create')}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="dock__pick">
+                  <button className="dock__arrow" onClick={() => step(-1)} disabled={instances.length < 2} aria-label="‹">
+                    <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Icon name="chevron" size={18} /></span>
+                  </button>
+                  <button className="dock__main" onClick={() => openPanel('instances')} title={t('home.allInstances')}>
+                    <Cover inst={selected} className="dock__cover" />
+                    <span className="dock__info">
+                      <small>{kindLabel(selected.kind, t)}</small>
+                      <strong>{selected.name}</strong>
+                      <span className="dock__meta">
+                        <span>{loaderText(selected)} · {selected.mcVersion}</span>
+                        {(selected.playTimeSec ?? 0) > 0 && (
+                          <span><Icon name="clock" size={14} /> {formatPlayTime(selected.playTimeSec, t)}</span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                  <button className="dock__arrow" onClick={() => step(1)} disabled={instances.length < 2} aria-label="›">
+                    <Icon name="chevron" size={18} />
+                  </button>
+                </div>
+
+                {selected.running ? (
+                  <button className="play play--stop" onClick={() => void stop(selected.id)}>
+                    <Icon name="stop" size={24} /> {t('action.stop')}
+                  </button>
+                ) : (
+                  <button
+                    className={`play${busy ? ' is-busy' : ''}`}
+                    disabled={selected.state === 'installing'}
+                    onClick={() => (ready ? void play(selected.id) : openPanel('instances'))}
+                  >
+                    {busy && op ? (
+                      <span className="play__op">
+                        <span className="play__op-label">{op.label}{op.fraction != null ? ` — ${Math.round(op.fraction * 100)}%` : ''}</span>
+                        <ProgressBar fraction={op.fraction} />
+                      </span>
+                    ) : (
+                      <>
+                        <Icon name={ready ? 'play' : 'cube'} size={26} />
+                        {ready ? t('action.play') : t('instances.select')}
+                      </>
+                    )}
+                  </button>
+                )}
+                {op && <DownloadDetailsButton opId={op.opId} className="dock__more" />}
+                {!op && !ready && !selected.running && (
+                  <span className="dock__hint">{stateText(selected.state, t)}</span>
+                )}
+              </>
+            )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -243,14 +243,21 @@ input, select, textarea { font: inherit; color: inherit; }
 .menu__list .is-danger { color: var(--danger); }
 
 /* ---------- modal ---------- */
-.overlay { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; padding: var(--s-6); background: rgba(1, 7, 14, 0.78); backdrop-filter: blur(3px); animation: fade var(--t-med); }
-.modal { width: min(520px, 100%); max-height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow), var(--glow); animation: pop var(--t-med); }
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; padding: var(--s-6); background: rgba(1, 7, 14, 0.78); backdrop-filter: blur(3px); animation: fade-in var(--t-med) both; }
+.overlay.is-leaving { animation: fade-out var(--t-med) both; pointer-events: none; }
+.modal { width: min(520px, 100%); max-height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow), var(--glow); animation: pop-in var(--t-med) both; }
+.modal.is-leaving { animation: pop-out var(--t-med) both; }
 .modal--wide { width: min(760px, 100%); }
 .modal__head, .modal__foot { flex: none; }
 .modal__head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-4) var(--s-5); border-bottom: var(--border-w) solid var(--border-soft); }
 .modal__head h2 { font-size: calc(22px * var(--font-scale)); }
 .modal__body { padding: var(--s-5); overflow: auto; min-height: 0; flex: 1 1 auto; }
 .modal__foot { display: flex; justify-content: flex-end; gap: var(--s-3); padding: var(--s-4) var(--s-5); border-top: var(--border-w) solid var(--border-soft); }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.97); } }
+/* keep old names as aliases for anything still referencing them */
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 
@@ -365,12 +372,30 @@ html.has-bg #root { position: relative; z-index: 1; }
 html.has-bg .app { background: transparent; }
 
 /* every panel turns translucent through the --surface* variables (see glassVars) */
-html.has-bg :is(.titlebar, .sidebar, .statusbar, .panel, .pcard, .hero, .table-wrap, .savebar, .dl-total, .custom-html) {
+html.has-bg :is(.titlebar, .sidebar, .statusbar, .panel, .pcard, .hero, .table-wrap, .savebar, .dl-total, .custom-html, .icard, .skin, .recent__item, .tab) {
   -webkit-backdrop-filter: blur(var(--panel-blur)); backdrop-filter: blur(var(--panel-blur));
 }
 html.has-bg :is(.modal, .menu__list, .select__list, .toast) { background: var(--pop); }
-html.has-bg .pcard, html.has-bg .custom-html { background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.8)); }
-html.has-bg .empty { background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.6)); }
+html.has-bg .pcard, html.has-bg .custom-html, html.has-bg .panel, html.has-bg .icard {
+  background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.72));
+  border-color: rgba(255, 255, 255, 0.07);
+}
+html.has-bg .icard.is-selected {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.18), rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.7)) 55%);
+}
+html.has-bg .empty { background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.5)); }
+html.has-bg .sidebar {
+  background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.5));
+  border-right-color: rgba(255, 255, 255, 0.06);
+}
+html.has-bg .titlebar, html.has-bg .statusbar {
+  background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.45));
+}
+html.has-bg .nav.is-active {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.32), rgba(var(--accent-rgb), 0.08));
+}
+html.has-bg .tab { background: rgba(var(--surface-rgb), calc(var(--glass, 1) * 0.55)); }
+html.has-bg .tab.is-on { background: rgba(var(--accent-rgb), 0.28); }
 html.has-bg ::-webkit-scrollbar-thumb { border-color: transparent; }
 
 /* ---------- fine-tuning switches (Настройки → Оформление → Детали) ---------- */
@@ -417,3 +442,10 @@ html.scroll-normal * { scrollbar-width: auto; }
 html.scroll-normal ::-webkit-scrollbar { width: 14px; height: 14px; }
 html.scroll-hidden * { scrollbar-width: none; }
 html.scroll-hidden ::-webkit-scrollbar { width: 0; height: 0; }
+
+/* ---- background window: do not animate what nobody can see (GPU/battery) ---- */
+html.window-inactive *,
+html.window-inactive *::before,
+html.window-inactive *::after {
+  animation-play-state: paused !important;
+}

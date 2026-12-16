@@ -21,6 +21,7 @@ import { SettingsPage } from './pages/Settings';
 import { VersionsPage } from './pages/Versions';
 import { WardrobePage } from './pages/Wardrobe';
 import { FriendsPage } from './pages/Friends';
+import { ProfilePage } from './pages/Profile';
 import { SupportPage } from './pages/Support';
 import { SantaAdminPage } from './pages/SantaAdmin';
 import { AiChatPage } from './pages/AiChat';
@@ -61,6 +62,7 @@ function PageView({ page }: { page: Page }) {
     case 'mods': return <ContentPage kind="mods" />;
     case 'resourcepacks': return <ContentPage kind="resourcepacks" />;
     case 'wardrobe': return <WardrobePage />;
+    case 'profile': return <ProfilePage />;
     case 'friends': return <FriendsPage />;
     case 'support': return <SupportPage />;
     case 'santa': return <SantaAdminPage />;
@@ -174,6 +176,13 @@ export function App() {
   const wizardOpen = useStore((s) => s.wizard.open);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The stage home is immersive: the app sidebar is hidden unless the user opens it.
+  const [navOpen, setNavOpen] = useState(false);
+  const navHidden = page === 'home' && !pluginPageId && !navOpen;
+
+  useEffect(() => {
+    if (page === 'home') setNavOpen(false);
+  }, [page]);
 
   useEffect(() => {
     setError(null);
@@ -201,10 +210,10 @@ export function App() {
     return <Boot error={error} retry={() => { useStore.setState({}); setAttempt((a) => a + 1); }} />;
   }
   return (
-    <div className="app">
-      <TitleBar />
+    <div className={`app${navHidden ? ' app--nav-hidden' : ''}`}>
+      <TitleBar navOpen={navOpen} onToggleNav={page === 'home' ? () => setNavOpen((v) => !v) : undefined} />
       <Sidebar />
-      <main className="main" id="main">
+      <main className={`main${page === 'home' && !pluginPageId ? ' main--stage' : ''}`} id="main">
         <ErrorBoundary key={page}>
           <PageView page={page} />
         </ErrorBoundary>

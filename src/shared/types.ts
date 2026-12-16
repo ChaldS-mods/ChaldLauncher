@@ -200,6 +200,8 @@ export interface AppSettings {
   friendsServerUrl: string;
   /** developer mode: shows the separate Chald Studio tab (mods, plugins, resource packs) */
   developerMode: boolean;
+  /** home screen: the unified «everything in one tab» hub or the previous stage with the character */
+  homeStyle: 'unified' | 'stage';
 }
 
 
@@ -838,6 +840,28 @@ export interface SantaConfig {
   isAdmin: boolean;
   isStaff: boolean;
   letter: SantaLetter | null;
+}
+
+/** A letter as the administrator sees it: the sender's Chald profile is attached. */
+export interface SantaAdminLetter extends SantaLetter {
+  userName?: string;
+  userMcName?: string;
+  userChaldId?: string;
+}
+
+export interface SantaAdminStats {
+  total: number;
+  answered: number;
+  pending: number;
+  delivered: number;
+}
+
+export interface SantaAdminResult {
+  letters: SantaAdminLetter[];
+  stats: SantaAdminStats;
+  /** unix seconds when replies are revealed */
+  deliveryAt: number;
+  serverTime: number;
 }
 
 export interface ChaldPackSummary {

@@ -11,6 +11,7 @@ import './app.css';
 import './pages.css';
 import './app-friends-layout.css';
 import './newyear.css';
+import './redesign.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
@@ -22,6 +23,17 @@ import { applyBackground, bgFromSettings, cacheBackground, pruneBackgrounds, rea
 
 applyCachedTheme();
 startNewYearWatcher();
+
+// In the background the launcher still repaints CSS animations (glow, garlands, drifting background)
+// and keeps the GPU busy for frames nobody sees. The class pauses them until the window is active again.
+let windowFocused = true;
+const syncWindowActivity = () => {
+  document.documentElement.classList.toggle('window-inactive', document.hidden || !windowFocused);
+};
+window.addEventListener('blur', () => { windowFocused = false; syncWindowActivity(); });
+window.addEventListener('focus', () => { windowFocused = true; syncWindowActivity(); });
+document.addEventListener('visibilitychange', () => { windowFocused = document.hasFocus(); syncWindowActivity(); });
+syncWindowActivity();
 const cachedBg = readBgCache();
 if (cachedBg) void applyBackground(cachedBg);
 installClickSounds();

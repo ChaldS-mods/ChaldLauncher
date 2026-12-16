@@ -48,7 +48,7 @@ function SnowCanvas() {
     };
 
     const resize = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.5, window.devicePixelRatio || 1);
       w = window.innerWidth;
       h = window.innerHeight;
       canvas.width = Math.round(w * dpr);
@@ -56,7 +56,8 @@ function SnowCanvas() {
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const target = Math.max(50, Math.min(140, Math.round((w * h) / 13000)));
+      // Fewer, larger-spaced flakes look the same but cost less to clear and redraw every frame.
+      const target = Math.max(40, Math.min(90, Math.round((w * h) / 26000)));
       while (flakes.length < target) flakes.push(make(false));
       if (flakes.length > target) flakes.length = target;
     };
@@ -75,6 +76,9 @@ function SnowCanvas() {
     };
 
     const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      // The snow is decoration: 30 fps instead of 60 halves the painting without looking different.
+      if (now - last < 1000 / 30) return;
       const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
       last = now;
       time += dt;
@@ -87,7 +91,6 @@ function SnowCanvas() {
         else if (f.x > w + 30) f.x = -30;
       }
       draw();
-      raf = requestAnimationFrame(frame);
     };
 
     const start = () => {
@@ -105,10 +108,14 @@ function SnowCanvas() {
     draw();
     start();
     window.addEventListener('resize', resize);
+    window.addEventListener('blur', stop);
+    window.addEventListener('focus', start);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stop();
       window.removeEventListener('resize', resize);
+      window.removeEventListener('blur', stop);
+      window.removeEventListener('focus', start);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [animations]);

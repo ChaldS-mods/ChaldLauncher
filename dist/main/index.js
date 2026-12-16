@@ -93,7 +93,8 @@ function emit(channel, payload) {
 function openExternalSafe(url) {
     try {
         const u = new URL(url);
-        if (u.protocol === 'https:')
+        const loopback = u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(u.hostname);
+        if (u.protocol === 'https:' || loopback)
             void electron_1.shell.openExternal(u.toString());
     }
     catch {

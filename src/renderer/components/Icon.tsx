@@ -42,6 +42,7 @@ const P: Record<string, string> = {
   clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2',
   pin: 'M9 3h6l-1 6 4 4v2h-5v6l-1 2-1-2v-6H6v-2l4-4-1-6z',
   grip: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
+  menu: 'M4 7h16M4 12h16M4 17h16',
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof P | string; size?: number }) {

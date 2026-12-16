@@ -178,8 +178,10 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
             let url = as_str(&arg, "url")?;
             let parsed = url::Url::parse(url)
                 .map_err(|e| AppError::new("INVALID_ARGS", format!("Некорректная ссылка: {e}")))?;
-            if parsed.scheme() != "https" {
-                return Err(AppError::new("INVALID_ARGS", "Разрешены только https-ссылки"));
+            let loopback_http = parsed.scheme() == "http"
+                && matches!(parsed.host_str(), Some("127.0.0.1") | Some("localhost") | Some("[::1]") | Some("::1"));
+            if parsed.scheme() != "https" && !loopback_http {
+                return Err(AppError::new("INVALID_ARGS", "Разрешены только https-ссылки (и http для localhost)"));
             }
             crate::desktop::open(parsed.as_str())?;
             Ok(Value::Null)

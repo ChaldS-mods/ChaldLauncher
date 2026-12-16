@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::errors::{AppError, AppResult};
 use crate::instances;
@@ -222,6 +222,11 @@ impl GameManager {
         progress(app, id, "Игра запущена", Some(1.0), "done", None);
         emit(app, "game:status", json!({ "instanceId": id, "status": "running", "exitCode": null }));
 
+        // The game window is about to take the screen: step aside instead of covering it.
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.minimize();
+        }
+
         let running = self.running.clone();
         let logs = self.logs.clone();
         let stopped_by_launcher = self.stopped_by_launcher.clone();
@@ -338,7 +343,6 @@ fn classify_game_exit(expected_stop: bool, code: Option<i32>) -> (bool, bool) {
 
 /// Игра запущена/остановлена: отражаем это в статусе Discord и у друзей.
 fn track_presence(app: &AppHandle, payload: &Value) {
-    use tauri::Manager;
     let Some(id) = payload.get("instanceId").and_then(Value::as_str) else { return };
     let state = app.state::<crate::state::AppState>();
     if payload.get("status").and_then(Value::as_str) != Some("running") {

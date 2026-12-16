@@ -84,6 +84,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   launcherImportSeen: false,
   friendsServerUrl: 'https://chaldserver.dynmap.xyz',
   developerMode: false,
+  homeStyle: 'unified',
 };
 
 export class SettingsStore {

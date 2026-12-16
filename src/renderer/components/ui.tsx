@@ -1,28 +1,58 @@
-import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent, type ReactElement, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { InstanceView } from '../../shared/types';
 import { useI18n } from '../i18n';
 import { COVER_COLORS } from '../util';
 import { Icon } from './Icon';
 
+/** Allows footer buttons (e.g. Cancel) to trigger the same animated close as overlay / Esc / X. */
+const ModalCloseContext = createContext<(() => void) | null>(null);
+
 export function Modal({ title, onClose, children, footer, wide, className = '' }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; className?: string }) {
   const { t } = useI18n();
+  const [leaving, setLeaving] = useState(false);
+  const closing = useRef(false);
+
+  const requestClose = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    setLeaving(true);
+  }, []);
+
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && requestClose();
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
+  }, [requestClose]);
+
+  // After the exit animation ends, call the real onClose to unmount.
+  useEffect(() => {
+    if (!leaving) return;
+    const tmr = window.setTimeout(() => onClose(), 200);
+    return () => window.clearTimeout(tmr);
+  }, [leaving, onClose]);
+
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal${wide ? ' modal--wide' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-        <header className="modal__head">
-          <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label={t('action.close')}><Icon name="x" /></button>
-        </header>
-        <div className="modal__body">{children}</div>
-        {footer && <footer className="modal__foot">{footer}</footer>}
+    <ModalCloseContext.Provider value={requestClose}>
+      <div
+        className={`overlay${leaving ? ' is-leaving' : ''}`}
+        onMouseDown={(e) => e.target === e.currentTarget && requestClose()}
+      >
+        <div
+          className={`modal${wide ? ' modal--wide' : ''}${className ? ` ${className}` : ''}${leaving ? ' is-leaving' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+        >
+          <header className="modal__head">
+            <h2>{title}</h2>
+            <button className="icon-btn" onClick={requestClose} aria-label={t('action.close')}><Icon name="x" /></button>
+          </header>
+          <div className="modal__body">{children}</div>
+          {footer && <footer className="modal__foot">{footer}</footer>}
+        </div>
       </div>
-    </div>
+    </ModalCloseContext.Provider>
   );
 }
 
@@ -33,14 +63,33 @@ export function ConfirmModal(p: { title: string; children: ReactNode; confirmLab
       title={p.title}
       onClose={p.onClose}
       footer={
-        <>
-          <button className="btn" onClick={p.onClose}>{t('action.cancel')}</button>
-          <button className={`btn ${p.danger ? 'btn--danger' : 'btn--primary'}`} onClick={p.onConfirm} disabled={p.busy}>{p.confirmLabel}</button>
-        </>
+        <ConfirmModalFooter
+          cancelLabel={t('action.cancel')}
+          confirmLabel={p.confirmLabel}
+          danger={p.danger}
+          busy={p.busy}
+          onConfirm={p.onConfirm}
+        />
       }
     >
       {p.children}
     </Modal>
+  );
+}
+
+function ConfirmModalFooter(p: {
+  cancelLabel: string;
+  confirmLabel: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+}) {
+  const requestClose = useContext(ModalCloseContext);
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => requestClose?.()}>{p.cancelLabel}</button>
+      <button type="button" className={`btn ${p.danger ? 'btn--danger' : 'btn--primary'}`} onClick={p.onConfirm} disabled={p.busy}>{p.confirmLabel}</button>
+    </>
   );
 }
 

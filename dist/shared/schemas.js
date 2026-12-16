@@ -186,11 +186,13 @@ const settingsBase = zod_1.z.object({
     launcherImportSeen: zod_1.z.boolean().default(false),
     friendsServerUrl: zod_1.z.string().max(300).default('https://chaldserver.dynmap.xyz'),
     developerMode: zod_1.z.boolean(),
+    homeStyle: zod_1.z.enum(['unified', 'stage']).default('unified'),
 });
 exports.appSettingsSchema = settingsBase.refine((s) => s.memoryMinMb <= s.memoryMaxMb, {
     message: 'Минимум памяти не может быть больше максимума',
     path: ['memoryMinMb'],
 });
+// Partial patch: unknown keys are rejected, not silently stripped, so a typo cannot look like a successful save.
 exports.appSettingsPatchSchema = settingsBase.partial().strict();
 exports.dnsTestSchema = zod_1.z.object({
     dnsMode: zod_1.z.enum(['system', 'plain', 'doh']),

@@ -12,7 +12,7 @@ import { useNyT, useSantaAccess } from '../newYear';
 import { SupportButton } from './Support';
 import { ProgressBar } from './ui';
 
-export function TitleBar() {
+export function TitleBar({ navOpen = false, onToggleNav }: { navOpen?: boolean; onToggleNav?: () => void }) {
   const auth = useStore((s) => s.auth);
   const headUrl = useStore((s) => s.headUrl);
   const go = useStore((s) => s.go);
@@ -20,6 +20,19 @@ export function TitleBar() {
   const win = (a: 'minimize' | 'maximize' | 'close') => void call('window:control', a);
   return (
     <header className="titlebar">
+      <div className="titlebar__left">
+        {onToggleNav && (
+          <button
+            type="button"
+            className={`icon-btn nav-toggle${navOpen ? ' is-on' : ''}`}
+            onClick={onToggleNav}
+            aria-label={t('nav.menu')}
+            aria-expanded={navOpen}
+          >
+            <Icon name="menu" />
+          </button>
+        )}
+      </div>
       <div className="titlebar__brand">
         <BrandMark />
         <div>

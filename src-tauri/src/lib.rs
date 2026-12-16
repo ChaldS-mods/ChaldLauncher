@@ -163,6 +163,19 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                use tauri::Manager;
+                // "Minimize while the game is running": closing the launcher must not kill it mid-session.
+                if window.label() == "main" {
+                    let state = window.app_handle().state::<AppState>();
+                    if let Ok(settings) = state.settings.get() {
+                        if settings.close_behavior == "minimize-while-playing" && state.games.running_count() > 0 {
+                            api.prevent_close();
+                            let _ = window.minimize();
+                        }
+                    }
+                }
+            }
             if let tauri::WindowEvent::Destroyed = event {
                 use tauri::Manager;
                 if window.label() == "main" {

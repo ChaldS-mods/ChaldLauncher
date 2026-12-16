@@ -177,6 +177,9 @@ export interface IpcContract {
   /** true once after an old Chald account (made before login = nickname) was reset: the user must register again */
   'friends:legacyReset': Ch<void, boolean>;
   'friends:me': Ch<void, import('./types').ChaldUser>;
+  'friends:profile': Ch<void, Record<string, unknown>>;
+  'friends:claimDaily': Ch<void, Record<string, unknown>>;
+  'friends:rewards': Ch<void, Record<string, unknown>>;
   'friends:updateMe': Ch<{ displayName?: string; bio?: string; chaldId?: string }, import('./types').ChaldUser>;
   'friends:search': Ch<{ q: string }, import('./types').ChaldUser[]>;
   'friends:list': Ch<void, import('./types').ChaldFriendsList>;
@@ -246,6 +249,11 @@ export interface IpcContract {
   /** Letters to Ded Moroz (the same Chald server; one letter per player per winter). */
   'santa:config': Ch<void, import('./types').SantaConfig>;
   'santa:send': Ch<{ name: string; behavior: import('./types').SantaBehavior; text: string }, { ok: boolean; letter: import('./types').SantaLetter }>;
+  /** Admin console: every letter for the current winter, with the sender's Chald profile. */
+  'santa:admin:letters': Ch<Record<string, never>, import('./types').SantaAdminResult>;
+  'santa:admin:reply': Ch<{ id: number; reply: string }, { ok: boolean }>;
+  'santa:admin:generate': Ch<{ id: number }, { ok: boolean }>;
+  'santa:admin:generateMissing': Ch<Record<string, never>, { generated: number }>;
 
   'overlay:show': Ch<void, boolean>;
   'overlay:startCall': Ch<{ userId: number; name?: string; mcName?: string; groupId?: number | null; memberIds?: number[] }, boolean>;

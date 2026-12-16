@@ -60,7 +60,8 @@ function emit<K extends keyof IpcEvents>(channel: K, payload: IpcEvents[K]): voi
 function openExternalSafe(url: string): void {
   try {
     const u = new URL(url);
-    if (u.protocol === 'https:') void shell.openExternal(u.toString());
+    const loopback = u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(u.hostname);
+    if (u.protocol === 'https:' || loopback) void shell.openExternal(u.toString());
   } catch {
     /* ignore invalid URL */
   }

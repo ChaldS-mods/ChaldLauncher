@@ -44,6 +44,7 @@ type Draft = {
   dnsMode: DnsMode; dnsServers: string; dnsDohUrl: string;
   language: Locale;
   developerMode: boolean;
+  homeStyle: AppSettings['homeStyle'];
   aiInstructions: string; aiPluginWriting: boolean;
 };
 
@@ -60,6 +61,7 @@ const toDraft = (s: AppSettings): Draft => ({
   dnsMode: s.dnsMode ?? 'system', dnsServers: s.dnsServers || DEFAULT_DNS_SERVERS, dnsDohUrl: s.dnsDohUrl || DEFAULT_DOH_URL,
   language: s.language ?? 'ru',
   developerMode: s.developerMode ?? false,
+  homeStyle: s.homeStyle ?? 'unified',
   aiInstructions: s.aiInstructions ?? '', aiPluginWriting: s.aiPluginWriting ?? false,
 });
 
@@ -77,7 +79,12 @@ const TABS: { id: Tab; icon: string; key: string }[] = [
 ];
 
 function Section({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
-  return <section className="pcard pcard--wide"><h3><Icon name={icon} size={16} /> {title}</h3><div className="stack">{children}</div></section>;
+  return (
+    <section className="pcard pcard--wide settings-card">
+      <h3><span className="settings-card__icon"><Icon name={icon} size={16} /></span> {title}</h3>
+      <div className="stack">{children}</div>
+    </section>
+  );
 }
 
 export function SettingsPage() {
@@ -157,7 +164,7 @@ export function SettingsPage() {
   const save = async () => {
     const nums = { width: numOrNull(d.width), height: numOrNull(d.height) };
     for (const [k, v] of Object.entries(nums)) if (v === null || Number.isNaN(v)) return setError(k);
-    const next = { ...settings, instancesDir: d.instancesDir.trim(), downloadsDir: d.downloadsDir.trim(), downloadThreads: d.downloadThreads, downloadCache: d.downloadCache, javaPath: d.javaPath.trim(), memoryAuto: d.memAuto, memoryMinMb: d.min, memoryMaxMb: d.max, jvmArgs: d.jvmArgs, fullscreen: d.fullscreen, closeBehavior: d.closeBehavior, dontShowRepairMenu: d.dontShowRepairMenu, checkUpdates: d.checkUpdates, autoDownloadUpdates: d.autoDownload, autoInstallUpdates: d.autoInstall, updateRepo: d.updateRepo.trim(), uiSounds: d.uiSounds, soundVolume: d.soundVolume, discordRpc: d.discordRpc, discordShowInstance: d.discordShowInstance, themeBg: d.themeBg, themeAccent: d.themeAccent, themeSecondary: d.themeSecondary, themeHighlight: d.themeHighlight, uiScale: d.uiScale, cornerStyle: d.cornerStyle, density: d.density, panelOpacity: d.panelOpacity, accentStrength: d.accentStrength, glow: d.glow, fontMode: d.fontMode, animations: d.animations, compactSidebar: d.compactSidebar, sidebarWidth: d.sidebarWidth, fontScale: d.fontScale, borderWidth: d.borderWidth, elevation: d.elevation, hoverEffect: d.hoverEffect, buttonStyle: d.buttonStyle, titlebarStyle: d.titlebarStyle, sidebarStyle: d.sidebarStyle, navHighlight: d.navHighlight, scrollbarStyle: d.scrollbarStyle, showTagline: d.showTagline, hiddenPages: d.hiddenPages, sidebarSide: d.sidebarSide, panelSide: d.panelSide, panelWidth: d.panelWidth, showStatusBar: d.showStatusBar, customCss: d.customCss, customHtml: d.customHtml, bgImage: d.bgImage, bgOpacity: d.bgOpacity, bgDim: d.bgDim, bgBlur: d.bgBlur, bgPanelBlur: d.bgPanelBlur, bgFit: d.bgFit, bgPosition: d.bgPosition, bgSaturation: d.bgSaturation, bgBrightness: d.bgBrightness, bgHue: d.bgHue, bgMotion: d.bgMotion, aiInstructions: d.aiInstructions.trim(), aiPluginWriting: d.aiPluginWriting, language: d.language, developerMode: d.developerMode, dnsMode: d.dnsMode, dnsServers: d.dnsServers.trim(), dnsDohUrl: d.dnsDohUrl.trim(), ...nums };
+    const next = { ...settings, instancesDir: d.instancesDir.trim(), downloadsDir: d.downloadsDir.trim(), downloadThreads: d.downloadThreads, downloadCache: d.downloadCache, javaPath: d.javaPath.trim(), memoryAuto: d.memAuto, memoryMinMb: d.min, memoryMaxMb: d.max, jvmArgs: d.jvmArgs, fullscreen: d.fullscreen, closeBehavior: d.closeBehavior, dontShowRepairMenu: d.dontShowRepairMenu, checkUpdates: d.checkUpdates, autoDownloadUpdates: d.autoDownload, autoInstallUpdates: d.autoInstall, updateRepo: d.updateRepo.trim(), uiSounds: d.uiSounds, soundVolume: d.soundVolume, discordRpc: d.discordRpc, discordShowInstance: d.discordShowInstance, themeBg: d.themeBg, themeAccent: d.themeAccent, themeSecondary: d.themeSecondary, themeHighlight: d.themeHighlight, uiScale: d.uiScale, cornerStyle: d.cornerStyle, density: d.density, panelOpacity: d.panelOpacity, accentStrength: d.accentStrength, glow: d.glow, fontMode: d.fontMode, animations: d.animations, compactSidebar: d.compactSidebar, sidebarWidth: d.sidebarWidth, fontScale: d.fontScale, borderWidth: d.borderWidth, elevation: d.elevation, hoverEffect: d.hoverEffect, buttonStyle: d.buttonStyle, titlebarStyle: d.titlebarStyle, sidebarStyle: d.sidebarStyle, navHighlight: d.navHighlight, scrollbarStyle: d.scrollbarStyle, showTagline: d.showTagline, hiddenPages: d.hiddenPages, sidebarSide: d.sidebarSide, panelSide: d.panelSide, panelWidth: d.panelWidth, showStatusBar: d.showStatusBar, customCss: d.customCss, customHtml: d.customHtml, bgImage: d.bgImage, bgOpacity: d.bgOpacity, bgDim: d.bgDim, bgBlur: d.bgBlur, bgPanelBlur: d.bgPanelBlur, bgFit: d.bgFit, bgPosition: d.bgPosition, bgSaturation: d.bgSaturation, bgBrightness: d.bgBrightness, bgHue: d.bgHue, bgMotion: d.bgMotion, aiInstructions: d.aiInstructions.trim(), aiPluginWriting: d.aiPluginWriting, language: d.language, developerMode: d.developerMode, homeStyle: d.homeStyle, dnsMode: d.dnsMode, dnsServers: d.dnsServers.trim(), dnsDohUrl: d.dnsDohUrl.trim(), ...nums };
     const p = appSettingsSchema.safeParse(next);
     if (!p.success) return setError(p.error.issues[0]?.message ?? 'error');
     setSaving(true);
@@ -177,7 +184,15 @@ export function SettingsPage() {
     if (!file) return;
     try {
       const id = await storeBackground(file);
-      setD((cur) => (cur ? { ...cur, bgImage: id, bgOpacity: cur.bgOpacity >= 100 ? DEFAULT_PICKED_OPACITY : cur.bgOpacity } : cur));
+      // When a photo is set, use translucent panels so the background is visible across all tabs.
+      setD((cur) => (cur ? {
+        ...cur,
+        bgImage: id,
+        bgOpacity: cur.bgOpacity >= 100 ? DEFAULT_PICKED_OPACITY : cur.bgOpacity,
+        bgDim: cur.bgDim < 25 ? 40 : cur.bgDim,
+        bgPanelBlur: cur.bgPanelBlur < 8 ? 16 : cur.bgPanelBlur,
+        panelOpacity: cur.panelOpacity > 85 ? 72 : cur.panelOpacity,
+      } : cur));
     } catch (e) {
       toast('error', t(e instanceof Error && e.message === 'BG_TOO_BIG' ? 'settings.bgTooBig' : 'settings.bgBad'));
     }
@@ -414,6 +429,22 @@ export function SettingsPage() {
       </Section>
 
       <Section icon="gear" title={t('settings.interface')}>
+        <Field label={t('settings.homeDesign')} hint={t('settings.homeDesignHint')}>
+          <div className="segmented" role="group" aria-label={t('settings.homeDesign')}>
+            {(['unified', 'stage'] as const).map((style) => (
+              <button
+                key={style}
+                type="button"
+                className={d.homeStyle === style ? 'is-on' : ''}
+                aria-pressed={d.homeStyle === style}
+                onClick={() => set('homeStyle', style)}
+              >
+                {t(style === 'unified' ? 'settings.homeDesignNew' : 'settings.homeDesignOld')}
+              </button>
+            ))}
+          </div>
+          <span className="field__hint">{t(d.homeStyle === 'unified' ? 'settings.homeDesignNewHint' : 'settings.homeDesignOldHint')}</span>
+        </Field>
         <Field label={`${t('settings.uiScale')}: ${d.uiScale}%`} hint={t('settings.uiScaleHint')}>
           <input type="range" min={80} max={130} step={5} value={d.uiScale} onChange={(e) => set('uiScale', Number(e.target.value))} aria-label={t('settings.uiScale')} />
         </Field>

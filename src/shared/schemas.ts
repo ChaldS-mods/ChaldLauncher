@@ -211,12 +211,14 @@ const settingsBase = z.object({
   launcherImportSeen: z.boolean().default(false),
   friendsServerUrl: z.string().max(300).default('https://chaldserver.dynmap.xyz'),
   developerMode: z.boolean(),
+  homeStyle: z.enum(['unified', 'stage']).default('unified'),
 });
 
 export const appSettingsSchema = settingsBase.refine((s) => s.memoryMinMb <= s.memoryMaxMb, {
   message: 'Минимум памяти не может быть больше максимума',
   path: ['memoryMinMb'],
 });
+// Partial patch: unknown keys are rejected, not silently stripped, so a typo cannot look like a successful save.
 export const appSettingsPatchSchema = settingsBase.partial().strict();
 
 export const dnsTestSchema = z.object({

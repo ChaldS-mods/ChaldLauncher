@@ -13,3 +13,7 @@ cloudtips.local.json
 
 # Local demo videos are not part of the repository
 *.mp4
+
+# Local rooms service data and runtime files
+rooms/data/
+rooms/.run/

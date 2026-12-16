@@ -367,6 +367,19 @@ export class FriendsService {
 
   // ===================== Technical support =====================
 
+
+  async getProfile(): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>('GET', '/chaldfriends/v1/me/profile');
+  }
+
+  async claimDailyReward(): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>('POST', '/chaldfriends/v1/rewards/daily');
+  }
+
+  async listRewards(): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>('GET', '/chaldfriends/v1/rewards');
+  }
+
   async supportConfig(): Promise<SupportConfig> {
     return this.request<SupportConfig>('GET', '/chaldfriends/v1/support/config');
   }

@@ -1,7 +1,7 @@
 {
   "name": "chald-launcher",
   "productName": "ChaldLauncher",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Minecraft Launcher by Chald Studio",
   "author": "Chald Studio",
   "license": "GPL-3.0",
@@ -24,6 +24,8 @@
     "dist:linux": "npm run build && electron-builder --linux --x64 --publish never",
     "dev:web": "vite",
     "build:web": "vite build",
+    "rooms": "node rooms/src/index.js",
+    "rooms:node": "node rooms/src/node-agent.js",
     "dev:tauri": "tauri dev",
     "build:tauri": "tauri build",
     "update:supporters": "node scripts/update-supporters.mjs",
