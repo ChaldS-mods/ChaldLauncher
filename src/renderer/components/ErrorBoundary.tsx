@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportCrash } from '../crashReports';
 import { useI18n } from '../i18n';
 import { Icon } from './Icon';
 
@@ -29,6 +30,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('[ui] render error:', error, info.componentStack);
+    reportCrash(error);
   }
 
   render(): ReactNode {

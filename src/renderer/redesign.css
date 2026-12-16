@@ -563,3 +563,12 @@ html:not(.btn-outline):not(.btn-soft) .btn--primary:hover:not(:disabled) { backg
 .compact-side .sidebar__bottom { grid-template-columns: 1fr; }
 .sidebar__bottom .btn--discord { justify-content: center; padding: 0; }
 .sidebar__bottom .btn--discord > span:not(.btn--discord__icon) { display: none; }
+
+/* ---------- grouped sidebar menu ---------- */
+.sidebar nav { gap: var(--s-3); }
+.nav-group { display: flex; flex-direction: column; gap: 2px; flex: none; }
+.nav-group__title { padding: 0 var(--s-2) 2px; color: var(--text-faint); font-size: calc(13px * var(--font-scale)); }
+.sidebar .nav { flex: none; height: calc(38px * var(--density)); gap: var(--s-3); }
+.nav__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact-side .nav__label, .compact-side .nav-group__title { display: none; }
+.compact-side .nav-group + .nav-group { padding-top: var(--s-2); border-top: var(--border-w) solid var(--border-soft); }

@@ -15,12 +15,14 @@ import './redesign.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { installCrashReports } from './crashReports';
 import { configureSound, installClickSounds } from './sound';
 import { useStore } from './store';
 import { applyCachedTheme, applyLook, applyTheme, cacheTheme, glassFromSettings, lookFromSettings, themeFromSettings } from './theme';
 import { startNewYearWatcher } from './newYear';
 import { applyBackground, bgFromSettings, cacheBackground, pruneBackgrounds, readBgCache } from './background';
 
+installCrashReports();
 applyCachedTheme();
 startNewYearWatcher();
 

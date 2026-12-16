@@ -8,7 +8,6 @@ import { DiscordButton } from './Discord';
 import { DownloadDetails } from './DownloadDetails';
 import { Icon } from './Icon';
 import { BrandMark } from './NewYear';
-import { useNyT, useSantaAccess } from '../newYear';
 import { SupportButton } from './Support';
 import { ProgressBar } from './ui';
 
@@ -73,25 +72,47 @@ export function TitleBar({ navOpen = false, onToggleNav }: { navOpen?: boolean; 
   );
 }
 
-export const NAV_PAGES: { page: Page; labelKey: string; icon: string }[] = [
-  { page: 'home', labelKey: 'nav.home', icon: 'home' },
-  { page: 'instances', labelKey: 'nav.instances', icon: 'cube' },
-  { page: 'servers', labelKey: 'nav.servers', icon: 'globe' },
-  { page: 'versions', labelKey: 'nav.versions', icon: 'layers' },
-  { page: 'mods', labelKey: 'nav.mods', icon: 'puzzle' },
-  { page: 'resourcepacks', labelKey: 'nav.resourcepacks', icon: 'image' },
-  { page: 'wardrobe', labelKey: 'nav.wardrobe', icon: 'shirt' },
-  { page: 'friends', labelKey: 'nav.friends', icon: 'user' },
-  { page: 'support', labelKey: 'nav.support', icon: 'heart' },
-  { page: 'ai', labelKey: 'nav.ai', icon: 'send' },
-  { page: 'studio', labelKey: 'nav.studio', icon: 'wrench' },
-  { page: 'plugins', labelKey: 'nav.plugins', icon: 'puzzle' },
-  { page: 'modrinth', labelKey: 'nav.modrinth', icon: 'download' },
-  { page: 'improvements', labelKey: 'nav.improvements', icon: 'bolt' },
-  { page: 'console', labelKey: 'nav.console', icon: 'terminal' },
-  { page: 'mojang', labelKey: 'nav.mojang', icon: 'play' },
-  { page: 'settings', labelKey: 'nav.settings', icon: 'gear' },
+export const NAV_GROUPS: { id: string; items: { page: Page; labelKey: string; icon: string }[] }[] = [
+  {
+    id: 'play',
+    items: [
+      { page: 'home', labelKey: 'nav.home', icon: 'home' },
+      { page: 'instances', labelKey: 'nav.instances', icon: 'cube' },
+      { page: 'versions', labelKey: 'nav.versions', icon: 'layers' },
+      { page: 'servers', labelKey: 'nav.servers', icon: 'globe' },
+    ],
+  },
+  {
+    id: 'content',
+    items: [
+      { page: 'mods', labelKey: 'nav.mods', icon: 'puzzle' },
+      { page: 'resourcepacks', labelKey: 'nav.resourcepacks', icon: 'image' },
+      { page: 'modrinth', labelKey: 'nav.modrinth', icon: 'download' },
+      { page: 'wardrobe', labelKey: 'nav.wardrobe', icon: 'shirt' },
+    ],
+  },
+  {
+    id: 'social',
+    items: [
+      { page: 'friends', labelKey: 'nav.friends', icon: 'user' },
+      { page: 'ai', labelKey: 'nav.ai', icon: 'send' },
+      { page: 'support', labelKey: 'nav.support', icon: 'heart' },
+    ],
+  },
+  {
+    id: 'tools',
+    items: [
+      { page: 'improvements', labelKey: 'nav.improvements', icon: 'bolt' },
+      { page: 'console', labelKey: 'nav.console', icon: 'terminal' },
+      { page: 'mojang', labelKey: 'nav.mojang', icon: 'play' },
+      { page: 'studio', labelKey: 'nav.studio', icon: 'wrench' },
+      { page: 'plugins', labelKey: 'nav.plugins', icon: 'puzzle' },
+      { page: 'settings', labelKey: 'nav.settings', icon: 'gear' },
+    ],
+  },
 ];
+
+export const NAV_PAGES = NAV_GROUPS.flatMap((g) => g.items);
 
 /** What the update button says and does, depending on how far the update has come. */
 export function updateButton(
@@ -122,8 +143,6 @@ export function Sidebar() {
   const downloadUpdate = useStore((s) => s.downloadUpdate);
   const installUpdate = useStore((s) => s.installUpdate);
   const { t } = useI18n();
-  const nyT = useNyT();
-  const santa = useSantaAccess();
   const ub = updateButton(update, t);
   const onUpdate = () => {
     if (ub.action === 'install') void installUpdate();
@@ -132,29 +151,39 @@ export function Sidebar() {
   };
   return (
     <aside className="sidebar">
-      <nav>
-        {NAV_PAGES.filter((n) =>
-          (n.page === 'settings' || !hidden.includes(n.page))
-          && ((n.page !== 'studio' && n.page !== 'plugins') || developerMode === true)
-        ).map((n) => (
-          <button key={n.page} className={`nav${page === n.page && !pluginPageId ? ' is-active' : ''}`} onClick={() => go(n.page)}>
-            <Icon name={n.icon} size={20} /> {t(n.labelKey)}
-          </button>
-        ))}
-        {/* Temporary New Year tab: only admins see it, and only while the season is on. */}
-        {santa.admin && (
-          <button
-            className={`nav${page === 'santa' && !pluginPageId ? ' is-active' : ''}`}
-            onClick={() => go('santa')}
-          >
-            <Icon name="mail" size={20} /> {nyT('ny.admin.nav')}
-          </button>
-        )}
+      <nav aria-label={t('nav.menu')}>
+        {NAV_GROUPS.map((group) => {
+          const items = group.items.filter((n) =>
+            (n.page === 'settings' || !hidden.includes(n.page))
+            && ((n.page !== 'studio' && n.page !== 'plugins') || developerMode === true));
+          if (!items.length) return null;
+          return (
+            <div key={group.id} className="nav-group" role="group" aria-label={t(`nav.group.${group.id}`)}>
+              <div className="nav-group__title" aria-hidden="true">{t(`nav.group.${group.id}`)}</div>
+              {items.map((n) => {
+                const active = page === n.page && !pluginPageId;
+                return (
+                  <button
+                    key={n.page}
+                    className={`nav${active ? ' is-active' : ''}`}
+                    onClick={() => go(n.page)}
+                    title={t(n.labelKey)}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <span className="nav__tile"><Icon name={n.icon} size={18} /></span>
+                    <span className="nav__label">{t(n.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
         {developerMode === true && pluginPages.map((view) => {
           const key = `plugin:${view.pluginId ?? ''}:${view.id}`;
           return (
             <button key={key} className={`nav${pluginPageId === key ? ' is-active' : ''}`} onClick={() => goPluginPage(key)} title={view.title}>
-              <Icon name={view.icon} size={20} /> {view.title}
+              <span className="nav__tile"><Icon name={view.icon} size={18} /></span>
+              <span className="nav__label">{view.title}</span>
             </button>
           );
         })}
