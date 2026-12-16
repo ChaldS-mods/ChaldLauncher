@@ -4,6 +4,8 @@ mod auth;
 mod builtin_mods;
 mod chaldpack;
 mod config;
+mod crash;
+mod crash_scrub;
 mod content;
 mod curseforge;
 mod dispatch;
@@ -38,6 +40,7 @@ mod server_host;
 mod server_sync;
 mod settings;
 mod state;
+mod storage_usage;
 mod studio;
 mod undo;
 mod update;
@@ -127,6 +130,7 @@ pub fn launch_test(data: &std::path::Path, mc_version: &str, version_id: &str) -
 }
 
 pub fn run() {
+    crash::install_panic_hook(paths::data_dir());
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(

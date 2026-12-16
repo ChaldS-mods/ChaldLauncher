@@ -187,6 +187,35 @@ async fn dispatch(app: &tauri::AppHandle, state: &AppState, channel: &str, arg: 
             Ok(Value::Null)
         }
 
+        "crash:send" => crate::crash::send(&arg).await,
+        "crash:flush" => crate::crash::flush(&state.data_dir).await,
+        "storage:usage" => {
+            let settings = state.settings.get()?;
+            let data = state.data_dir.clone();
+            let instances = paths::instances_root(&data, &settings.instances_dir);
+            let u = tauri::async_runtime::spawn_blocking(move || crate::storage_usage::usage(&data, &instances))
+                .await
+                .map_err(|e| AppError::new("STORAGE", e.to_string()))?;
+            Ok(json!({
+                "total": u.total, "cache": u.cache, "updates": u.updates, "logs": u.logs,
+                "instances": u.instances, "shared": u.shared, "other": u.other,
+                "dir": state.data_dir.to_string_lossy(),
+            }))
+        }
+        "storage:clean" => {
+            let target = as_str(&arg, "target")?.to_string();
+            let settings = state.settings.get()?;
+            let data = state.data_dir.clone();
+            let instances = paths::instances_root(&data, &settings.instances_dir);
+            let running: Vec<String> = state.games.running_ids().into_iter().collect();
+            let freed = tauri::async_runtime::spawn_blocking(move || {
+                crate::storage_usage::clean(&data, &instances, &target, &running)
+            })
+            .await
+            .map_err(|e| AppError::new("STORAGE", e.to_string()))?
+            .ok_or_else(|| AppError::new("INVALID_ARGS", "Неизвестный тип очистки"))?;
+            Ok(json!({ "freed": freed }))
+        }
         "settings:get" => Ok(serde_json::to_value(state.settings.get()?)?),
         "settings:set" => {
             let account_changed = touches_account(&arg);

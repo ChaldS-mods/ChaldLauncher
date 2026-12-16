@@ -5,6 +5,7 @@ import { DEFAULT_DNS_SERVERS, DEFAULT_DOH_URL, DNS_PLAIN_PRESETS, DOH_PRESETS, t
 import { call, errMsg } from '../api';
 import { AccountSection } from '../components/AccountSection';
 import { DiscordSection } from '../components/Discord';
+import { LauncherStorage } from '../components/LauncherStorage';
 import { NAV_PAGES } from '../components/Shell';
 import { Icon } from '../components/Icon';
 import { JvmPresets } from '../components/JvmPresets';
@@ -65,7 +66,7 @@ const toDraft = (s: AppSettings): Draft => ({
   aiInstructions: s.aiInstructions ?? '', aiPluginWriting: s.aiPluginWriting ?? false,
 });
 
-type Tab = 'general' | 'network' | 'account' | 'game' | 'look' | 'layout' | 'ai' | 'discord' | 'plugins';
+type Tab = 'general' | 'network' | 'account' | 'game' | 'look' | 'layout' | 'ai' | 'discord' | 'plugins' | 'launcher';
 const TABS: { id: Tab; icon: string; key: string }[] = [
   { id: 'general', icon: 'gear', key: 'settings.tabGeneral' },
   { id: 'network', icon: 'globe', key: 'settings.tabNetwork' },
@@ -76,6 +77,7 @@ const TABS: { id: Tab; icon: string; key: string }[] = [
   { id: 'ai', icon: 'terminal', key: 'settings.tabAi' },
   { id: 'plugins', icon: 'puzzle', key: 'settings.tabPlugins' },
   { id: 'discord', icon: 'globe', key: 'settings.tabDiscord' },
+  { id: 'launcher', icon: 'cube', key: 'settings.tabLauncher' },
 ];
 
 function Section({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
@@ -231,6 +233,8 @@ export function SettingsPage() {
           </button>
         ))}
       </nav>
+
+      {tab === 'launcher' && <LauncherStorage />}
 
       {tab === 'general' && <>
       <Section icon="globe" title={t('settings.language')}>

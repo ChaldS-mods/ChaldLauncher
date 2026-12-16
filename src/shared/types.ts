@@ -918,3 +918,17 @@ export interface InstalledModsReport {
   /** set when Modrinth could not be reached: the local list is still complete */
   error: string | null;
 }
+
+export type StorageTarget = 'cache' | 'updates' | 'logs';
+
+/** Sizes in bytes. */
+export interface StorageUsage {
+  total: number;
+  cache: number;
+  updates: number;
+  logs: number;
+  instances: number;
+  shared: number;
+  other: number;
+  dir: string;
+}

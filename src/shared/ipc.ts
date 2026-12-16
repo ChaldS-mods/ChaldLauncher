@@ -47,6 +47,12 @@ export interface ModpackRepairResult {
 
 export interface IpcContract {
   'app:info': Ch<void, AppInfo>;
+  /** Disk space taken by the launcher, and cleanup of what is safe to remove. */
+  /** Launcher crash reports (opt-in). */
+  'crash:send': Ch<{ message: string; stack: string }, { ok: boolean }>;
+  'crash:flush': Ch<void, { ok: boolean }>;
+  'storage:usage': Ch<void, import('./types').StorageUsage>;
+  'storage:clean': Ch<{ target: import('./types').StorageTarget }, { freed: number }>;
   'window:control': Ch<'minimize' | 'maximize' | 'close', void>;
   'settings:get': Ch<void, AppSettings>;
   'settings:set': Ch<Partial<AppSettings>, AppSettings>;
