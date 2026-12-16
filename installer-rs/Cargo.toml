@@ -1,6 +1,6 @@
 [package]
 name = "chald-installer"
-version = "1.1.0"
+version = "1.2.3"
 description = "ChaldLauncher custom installer (Rust/Tauri)"
 authors = ["Chald Studio"]
 edition = "2021"
