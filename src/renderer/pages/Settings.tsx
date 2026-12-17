@@ -34,6 +34,7 @@ import type { StudioProject } from '../../shared/studio';
 import { isSlimSkin } from '../../shared/skin';
 import { SkinPreview } from '../components/SkinPreview';
 import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
+import { useAccountSkin } from '../accountSkin';
 
 type Draft = {
   instancesDir: string; downloadsDir: string; downloadThreads: number; downloadCache: boolean; javaPath: string; memAuto: boolean; min: number; max: number; jvmArgs: string;
@@ -101,6 +102,7 @@ export function SettingsPage() {
   const sys = useStore((s) => s.sysMemory);
   const sel = useStore((s) => s.selected());
   const { saveSettings, toast, checkUpdate } = useStore.getState();
+  const accountSkin = useAccountSkin();
   const [d, setD] = useState<Draft | null>(settings ? toDraft(settings) : null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -164,6 +166,9 @@ export function SettingsPage() {
     }
   };
   const advice = sys ? recommendMemory({ totalMb: sys.totalMb, modCount: sel?.modCount ?? 0, loader: sel?.loader.type ?? 'vanilla' }) : null;
+  const homeDollPreview = d.homeSkin
+    ? { dataUrl: d.homeSkin, variant: d.homeSkinVariant }
+    : accountSkin.skin ?? (accountSkin.loaded ? { dataUrl: DEFAULT_SKIN_DATA_URL, variant: DEFAULT_SKIN_VARIANT } : null);
   const dirty = JSON.stringify(d) !== JSON.stringify(toDraft(settings));
 
   const pick = async (k: 'instancesDir' | 'downloadsDir', title: string) => {
@@ -493,12 +498,16 @@ export function SettingsPage() {
       <Section icon="shirt" title={t('settings.homeDoll')}>
         <p className="muted">{t('settings.homeDollHint')}</p>
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <SkinPreview
-            dataUrl={d.homeSkin || DEFAULT_SKIN_DATA_URL}
-            variant={d.homeSkin ? d.homeSkinVariant : DEFAULT_SKIN_VARIANT}
-            scale={4}
-            label={t('settings.homeDoll')}
-          />
+          {homeDollPreview ? (
+            <SkinPreview
+              dataUrl={homeDollPreview.dataUrl}
+              variant={homeDollPreview.variant}
+              scale={4}
+              label={t('settings.homeDoll')}
+            />
+          ) : (
+            <div className="muted" style={{ width: 64, height: 128, display: 'grid', placeItems: 'center' }} aria-hidden="true">…</div>
+          )}
           <div className="row row--wrap">
             <input ref={homeSkinInputRef} type="file" accept="image/png" hidden onChange={(e) => { void pickHomeSkin(e.target.files?.[0]); e.target.value = ''; }} />
             <button type="button" className="btn btn--outline" onClick={() => homeSkinInputRef.current?.click()}>

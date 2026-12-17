@@ -15,38 +15,39 @@ import { activeOp, useStore } from '../store';
 import { formatDate, formatPlayTime, kindLabel, loaderText, stateText } from '../util';
 
 interface HeroSkin { dataUrl: string; variant: SkinVariant }
-interface HeroState { skin: HeroSkin; cape: string | null }
+interface HeroState { skin: HeroSkin | null; cape: string | null; loaded: boolean }
 
-/** The built-in classic Steve so the stage always shows a character, even with an empty wardrobe. */
+/** Built-in classic Steve, used only when neither a custom doll nor an account skin exists. */
 const DEFAULT_SKIN: HeroSkin = {
   variant: DEFAULT_SKIN_VARIANT,
   dataUrl: DEFAULT_SKIN_DATA_URL,
 };
 
-const HERO_CACHE_KEY = 'chald.home.hero.v3';
+const HERO_CACHE_KEY = 'chald.home.hero.v4';
 
-/** Last skin (and cape) is cached, so the hero never comes up empty even without a wardrobe. */
+/** Last worn account skin (and cape) is cached, so the hero comes up instantly without a network round-trip. */
 function readHeroCache(): HeroState {
   try {
     const raw = localStorage.getItem(HERO_CACHE_KEY);
     if (raw) {
-      const saved = JSON.parse(raw) as { skin?: Partial<HeroSkin>; cape?: unknown };
+      const saved = JSON.parse(raw) as { skin?: Partial<HeroSkin> | null; cape?: unknown };
       if (saved.skin && typeof saved.skin.dataUrl === 'string' && saved.skin.dataUrl) {
         return {
           skin: { dataUrl: saved.skin.dataUrl, variant: saved.skin.variant === 'slim' ? 'slim' : 'classic' },
           cape: typeof saved.cape === 'string' && saved.cape ? saved.cape : null,
+          loaded: true,
         };
       }
     }
   } catch {
-    // private mode / corrupted cache: fall back to the built-in character
+    // private mode / corrupted cache: wait for the account skin instead of showing Steve
   }
-  return { skin: DEFAULT_SKIN, cape: null };
+  return { skin: null, cape: null, loaded: false };
 }
 
 function writeHeroCache(hero: HeroState): void {
   try {
-    localStorage.setItem(HERO_CACHE_KEY, JSON.stringify(hero));
+    localStorage.setItem(HERO_CACHE_KEY, JSON.stringify({ skin: hero.skin, cape: hero.cape }));
   } catch {
     // storage full or disabled: the in-memory character still works
   }
@@ -77,18 +78,27 @@ function useHero(): HeroState {
         try {
           const cur = await call('wardrobe:current');
           if (dead) return;
-          patch({ skin: cur?.dataUrl ? { dataUrl: cur.dataUrl, variant: cur.variant } : DEFAULT_SKIN });
+          patch({
+            skin: cur?.dataUrl
+              ? { dataUrl: cur.dataUrl, variant: cur.variant === 'slim' ? 'slim' : 'classic' }
+              : null,
+            loaded: true,
+          });
         } catch {
-          // keep the cached skin: it is the last one that was really worn
+          // keep the cached skin: it is the last one that was really worn; without cache the UI waits/falls back to Steve
+          patch({ loaded: true });
         }
       })();
+    } else {
+      // Offline / non-Microsoft account: there is no account skin to fetch.
+      patch({ loaded: true });
     }
 
     // The wardrobe panel updates the hero right after the user equips a skin.
     const onSkin = (e: Event) => {
       const detail = (e as CustomEvent<Partial<HeroSkin>>).detail;
       if (detail && typeof detail.dataUrl === 'string' && detail.dataUrl) {
-        patch({ skin: { dataUrl: detail.dataUrl, variant: detail.variant === 'slim' ? 'slim' : 'classic' } });
+        patch({ skin: { dataUrl: detail.dataUrl, variant: detail.variant === 'slim' ? 'slim' : 'classic' }, loaded: true });
       }
     };
     window.addEventListener('chald:hero-skin', onSkin);
@@ -302,9 +312,11 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
   const customHomeSkin = useStore((s) => s.settings?.homeSkin) ?? '';
   const customHomeSkinVariant = useStore((s) => s.settings?.homeSkinVariant) ?? 'classic';
   const hero = useHero();
-  const heroSkin: HeroSkin = customHomeSkin
+  const heroSkin: HeroSkin | null = customHomeSkin
     ? { dataUrl: customHomeSkin, variant: customHomeSkinVariant }
-    : hero.skin;
+    : hero.loaded
+      ? hero.skin ?? DEFAULT_SKIN
+      : null;
   const newYear = useNewYear();
   const nyTab = useNyStore((s) => s.homeTab);
   const showLetter = newYear && nyTab === 'letter';
@@ -384,14 +396,16 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
             <section className="home__hero" aria-label={accountName}>
               <div className="hero-glow" aria-hidden="true" />
               <div className="hero-figure">
-                <SkinViewer3D
-                  dataUrl={heroSkin.dataUrl}
-                  variant={heroSkin.variant}
-                  walk={false}
-                  label={accountName}
-                  capeDataUrl={hero.cape}
-                  accessoryMode="cape"
-                />
+                {heroSkin && (
+                  <SkinViewer3D
+                    dataUrl={heroSkin.dataUrl}
+                    variant={heroSkin.variant}
+                    walk={false}
+                    label={accountName}
+                    capeDataUrl={hero.cape}
+                    accessoryMode="cape"
+                  />
+                )}
               </div>
               <div className="hero-pedestal" aria-hidden="true" />
               <button className="hero-name" onClick={() => go('settings')} title={t('settings.account')}>
