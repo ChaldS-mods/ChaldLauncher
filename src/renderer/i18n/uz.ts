@@ -1174,4 +1174,10 @@ export const uz: Messages = {
   "settings.homeDesignOld": "Eski dizaynga qaytish",
   "settings.homeDesignNewHint": "Ro'yxatlar endi bosh ekran ustida ochiladi. Almashtirish darhol qo'llanadi.",
   "settings.homeDesignOldHint": "Avvalgi bosh sahifa yoqilgan. Panellarga qaytish uchun o'sha tugmani bosing.",
+  "settings.homeDoll": "Bosh sahifadagi qoʻgʻirchoq",
+  "settings.homeDollHint": "Bosh ekrandagi personaj terisi. Sukut boʻyicha hisob terisi, u boʻlmasa — klassik Stiv koʻrsatiladi. Oʻzingizning PNG teringiz (64×64 yoki 64×32) bosh sahifadagi qoʻgʻirchoqni almashtiradi.",
+  "settings.homeDollPick": "Terini tanlash",
+  "settings.homeDollChange": "Terini almashtirish",
+  "settings.homeDollReset": "Standartga qaytarish",
+  "settings.homeDollBad": "Minecraft PNG terisi kerak: 64×64 yoki 64×32, 64 KB gacha.",
 };

@@ -1174,4 +1174,10 @@ export const fr: Messages = {
   "settings.homeDesignOld": "Revenir à l'ancien design",
   "settings.homeDesignNewHint": "Les listes s'ouvrent désormais au-dessus de l'écran d'accueil. Le changement s'applique immédiatement.",
   "settings.homeDesignOldHint": "L'écran d'accueil précédent est actif. Appuyez sur le même bouton pour revenir aux panneaux.",
+  "settings.homeDoll": "Poupée d'accueil",
+  "settings.homeDollHint": "Skin du personnage sur l'écran d'accueil. Par défaut, le skin du compte est affiché, ou le Steve classique sans skin. Votre propre skin PNG (64×64 ou 64×32) remplace la poupée sur l'accueil.",
+  "settings.homeDollPick": "Choisir un skin",
+  "settings.homeDollChange": "Changer de skin",
+  "settings.homeDollReset": "Réinitialiser",
+  "settings.homeDollBad": "Un skin PNG Minecraft 64×64 ou 64×32 de 64 Ko maximum est requis.",
 };

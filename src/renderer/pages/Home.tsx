@@ -1,11 +1,13 @@
 import { useStore } from '../store';
+import { HomeLegacyPage } from './HomeLegacy';
 import { StageHomePage } from './HomeStage';
 
 /**
- * Home entry: the stage stays the main screen. In the new design its tiles and the
- * play dock expand into in-place panels, so common actions do not force a tab switch.
+ * Home entry: the new design keeps the character stage with in-place panels.
+ * The old design restores the classic home page from ChaldLauncher 1.1.0.
  */
 export function HomePage() {
   const homeStyle = useStore((s) => s.settings?.homeStyle ?? 'unified');
-  return <StageHomePage enhanced={homeStyle !== 'stage'} />;
+  if (homeStyle === 'stage') return <HomeLegacyPage />;
+  return <StageHomePage enhanced />;
 }

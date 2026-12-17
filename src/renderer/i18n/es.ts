@@ -1174,4 +1174,10 @@ export const es: Messages = {
   "settings.homeDesignOld": "Volver al diseño antiguo",
   "settings.homeDesignNewHint": "Las listas ahora se abren sobre la pantalla de inicio. El cambio se aplica al instante.",
   "settings.homeDesignOldHint": "La pantalla de inicio anterior está activa. Pulsa el mismo botón para volver a los paneles.",
+  "settings.homeDoll": "Muñeco de inicio",
+  "settings.homeDollHint": "Piel del personaje en la pantalla de inicio. Por defecto se muestra la piel de la cuenta o, si no hay, el Steve clásico. Tu propia piel PNG (64×64 o 64×32) sustituye al muñeco en el inicio.",
+  "settings.homeDollPick": "Elegir piel",
+  "settings.homeDollChange": "Cambiar piel",
+  "settings.homeDollReset": "Restablecer",
+  "settings.homeDollBad": "Se necesita una piel PNG de Minecraft de 64×64 o 64×32, hasta 64 KB.",
 };

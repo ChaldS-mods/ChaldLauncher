@@ -212,6 +212,9 @@ const settingsBase = z.object({
   friendsServerUrl: z.string().max(300).default('https://chaldserver.dynmap.xyz'),
   developerMode: z.boolean(),
   homeStyle: z.enum(['unified', 'stage']).default('unified'),
+  /** custom home-stage doll skin (PNG data URL); empty = account skin or built-in Steve */
+  homeSkin: z.string().max(120000).regex(/^$|^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, 'Некорректный скин для главной').default(''),
+  homeSkinVariant: z.enum(['classic', 'slim']).default('classic'),
 });
 
 export const appSettingsSchema = settingsBase.refine((s) => s.memoryMinMb <= s.memoryMaxMb, {

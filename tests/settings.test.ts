@@ -35,6 +35,16 @@ describe('SettingsStore', () => {
     await s.set({ downloadThreads: 4, downloadCache: false });
     expect(await new SettingsStore(file).get()).toMatchObject({ downloadThreads: 4, downloadCache: false });
   });
+  it('persists a custom home doll skin and rejects malformed data', async () => {
+    const s = new SettingsStore(file);
+    const skin = 'data:image/png;base64,iVBORw0KGgo=';
+    await s.set({ homeSkin: skin, homeSkinVariant: 'slim' });
+    expect(await new SettingsStore(file).get()).toMatchObject({ homeSkin: skin, homeSkinVariant: 'slim' });
+    await expect(s.set({ homeSkin: 'https://example.com/skin.png' })).rejects.toThrow();
+    await expect(s.set({ homeSkinVariant: 'wide' })).rejects.toThrow();
+    await s.set({ homeSkin: '', homeSkinVariant: 'classic' });
+    expect((await new SettingsStore(file).get()).homeSkin).toBe('');
+  });
   it('persists the "do not show repair menu" toggle', async () => {
     const s = new SettingsStore(file);
     expect((await s.get()).dontShowRepairMenu).toBe(false);

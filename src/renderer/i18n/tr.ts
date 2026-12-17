@@ -1174,4 +1174,10 @@ export const tr: Messages = {
   "settings.homeDesignOld": "Eski tasarıma dön",
   "settings.homeDesignNewHint": "Listeler artık ana ekranın üzerinde açılır. Değişiklik hemen uygulanır.",
   "settings.homeDesignOldHint": "Önceki ana sayfa açık. Panellere dönmek için aynı düğmeye basın.",
+  "settings.homeDoll": "Ana sayfadaki kukla",
+  "settings.homeDollHint": "Ana ekrandaki karakter derisi. Varsayılan olarak hesap derisi, yoksa klasik Steve gösterilir. Kendi PNG deriniz (64×64 veya 64×32) ana sayfadaki kuklanın yerini alır.",
+  "settings.homeDollPick": "Deri seç",
+  "settings.homeDollChange": "Deriyi değiştir",
+  "settings.homeDollReset": "Varsayılana döndür",
+  "settings.homeDollBad": "64×64 veya 64×32 boyutunda, en fazla 64 KB Minecraft PNG derisi gerekli.",
 };

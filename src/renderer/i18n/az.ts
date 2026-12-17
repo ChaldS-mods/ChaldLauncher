@@ -1174,4 +1174,10 @@ export const az: Messages = {
   "settings.homeDesignOld": "Köhnə dizayna qayıt",
   "settings.homeDesignNewHint": "Siyahılar artıq ana ekranın üstündə açılır. Dəyişiklik dərhal tətbiq olunur.",
   "settings.homeDesignOldHint": "Əvvəlki ana səhifə aktivdir. Panellərə qayıtmaq üçün eyni düyməni basın.",
+  "settings.homeDoll": "Ana səhifədəki kukla",
+  "settings.homeDollHint": "Ana ekranda personajın dərisi. Defolt olaraq hesab dərisi, o yoxdursa — klassik Stiv göstərilir. Öz PNG dəriniz (64×64 və ya 64×32) ana səhifədəki kuklanı əvəz edir.",
+  "settings.homeDollPick": "Dəri seçin",
+  "settings.homeDollChange": "Dərini dəyişdirin",
+  "settings.homeDollReset": "Defolta qaytarın",
+  "settings.homeDollBad": "Minecraft PNG dərisi lazımdır: 64×64 və ya 64×32, 64 KB-a qədər.",
 };

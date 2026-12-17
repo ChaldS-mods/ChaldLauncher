@@ -202,6 +202,10 @@ export interface AppSettings {
   developerMode: boolean;
   /** home screen: the unified «everything in one tab» hub or the previous stage with the character */
   homeStyle: 'unified' | 'stage';
+  /** custom home-stage doll skin as a PNG data URL; empty = account skin or built-in Steve */
+  homeSkin: string;
+  /** model of the custom home-stage doll: classic (4-pixel arms) or slim (3-pixel arms) */
+  homeSkinVariant: 'classic' | 'slim';
 }
 
 

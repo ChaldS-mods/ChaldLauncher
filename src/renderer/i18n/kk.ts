@@ -1174,4 +1174,10 @@ export const kk: Messages = {
   "settings.homeDesignOld": "Ескі дизайнға оралу",
   "settings.homeDesignNewHint": "Тізімдер енді басты беттің үстінде ашылады. Ауыстыру бірден қолданылады.",
   "settings.homeDesignOldHint": "Бұрынғы басты бет қосулы. Панельдерге оралу үшін сол түймені басыңыз.",
+  "settings.homeDoll": "Басты беттегі қуыршақ",
+  "settings.homeDollHint": "Басты экрандағы кейіпкер скині. Әдепкіде аккаунт скині, ал ол болмаса — классикалық Стив көрсетіледі. Өз PNG скиніңіз (64×64 немесе 64×32) басты беттегі қуыршақты ауыстырады.",
+  "settings.homeDollPick": "Скин таңдау",
+  "settings.homeDollChange": "Скинді ауыстыру",
+  "settings.homeDollReset": "Әдепкіге қайтару",
+  "settings.homeDollBad": "Minecraft PNG скині қажет: 64×64 немесе 64×32, 64 КБ дейін.",
 };

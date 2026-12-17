@@ -1174,4 +1174,10 @@ export const ky: Messages = {
   "settings.homeDesignOld": "Эски дизайнга кайтуу",
   "settings.homeDesignNewHint": "Тизмелер эми башкы экрандын үстүндө ачылат. Алмаштыруу дароо колдонулат.",
   "settings.homeDesignOldHint": "Мурунку башкы бет күйүк. Панелдерге кайтуу үчүн ошол эле баскычты басыңыз.",
+  "settings.homeDoll": "Башкы беттеги куурчак",
+  "settings.homeDollHint": "Башкы экрандагы каармандын скини. Демейки боюнча аккаунттун скини, ал жок болсо — классикалык Стив көрсөтүлөт. Өз PNG скиниңиз (64×64 же 64×32) башкы беттеги куурчакты алмаштырат.",
+  "settings.homeDollPick": "Скин тандоо",
+  "settings.homeDollChange": "Скинди алмаштыруу",
+  "settings.homeDollReset": "Демейкиге кайтаруу",
+  "settings.homeDollBad": "Minecraft PNG скини керек: 64×64 же 64×32, 64 КБ чейин.",
 };

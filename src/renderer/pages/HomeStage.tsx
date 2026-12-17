@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { NewYearCountdown, NewYearLetter, NewYearTabs } from '../components/NewYear';
 import { SkinViewer3D } from '../components/SkinViewer3D';
 import { Cover, ProgressBar } from '../components/ui';
+import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
 import { useI18n } from '../i18n';
 import { useNewYear, useNyStore } from '../newYear';
 import { sanitizeHtml } from '../sanitize';
@@ -16,14 +17,13 @@ import { formatDate, formatPlayTime, kindLabel, loaderText, stateText } from '..
 interface HeroSkin { dataUrl: string; variant: SkinVariant }
 interface HeroState { skin: HeroSkin; cape: string | null }
 
-/** A small built-in Steve so the stage always shows a character, even with an empty wardrobe. */
+/** The built-in classic Steve so the stage always shows a character, even with an empty wardrobe. */
 const DEFAULT_SKIN: HeroSkin = {
-  variant: 'classic',
-  dataUrl:
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABvklEQVR4nO2bMUsDQRCF5ySNGGwCFjaKio2ChVbnHxAFf8BVNqltLMTCwsLa3iZVSgtBEeyv00pEgoqCWKUKBkutBPc0M3dsLi+67+uWWeZeHpNhsreJ0sP6hygcNM+0sOwnG2rcIt47jrwSeDKCfPgwQAPQAtDQALQANDQALQBNtLY4qc4BZXNx88o5AEnF2mBNetakOOzkqoCd21VZ2j7quf7LmD3gewW07p9lfm7KiftWAHsAGLMHfHF6fiUiInettoiIbK4vl6NowOQ24L984CxR9jwgabw7G5pbo4USxm+zajytPhTKZ+X3zRd8D6ABaAFoooWVXXUO6HZenHW2J/z4zk/P6E98eiy23yKTr2hPCL4CaABaABoagBaAhgagBaChAWgBaCq16rW6oduZGJCU30nbl2o8Fv3Xp0XwFQA9j8uDdX/Bl+ArgAagBaChAWgBaGgAWgAaGoAWgIYGoAWgoQFoAWhoAFoAmtwXJHpR/v0C/V2f7/8Ngq8AGoAWgMa7B9RPas56bNyNJw2/+wWxuGvrlLgowVcADUALQEMD0ALQ0AC0ADQ0AC0Ajfck2O/7Bf2e9CyCr4BPfURcKc6IAFgAAAAASUVORK5CYII=',
+  variant: DEFAULT_SKIN_VARIANT,
+  dataUrl: DEFAULT_SKIN_DATA_URL,
 };
 
-const HERO_CACHE_KEY = 'chald.home.hero.v2';
+const HERO_CACHE_KEY = 'chald.home.hero.v3';
 
 /** Last skin (and cape) is cached, so the hero never comes up empty even without a wardrobe. */
 function readHeroCache(): HeroState {
@@ -299,7 +299,12 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
   };
 
   const customHtml = useStore((s) => s.settings?.customHtml) ?? '';
+  const customHomeSkin = useStore((s) => s.settings?.homeSkin) ?? '';
+  const customHomeSkinVariant = useStore((s) => s.settings?.homeSkinVariant) ?? 'classic';
   const hero = useHero();
+  const heroSkin: HeroSkin = customHomeSkin
+    ? { dataUrl: customHomeSkin, variant: customHomeSkinVariant }
+    : hero.skin;
   const newYear = useNewYear();
   const nyTab = useNyStore((s) => s.homeTab);
   const showLetter = newYear && nyTab === 'letter';
@@ -380,8 +385,8 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
               <div className="hero-glow" aria-hidden="true" />
               <div className="hero-figure">
                 <SkinViewer3D
-                  dataUrl={hero.skin.dataUrl}
-                  variant={hero.skin.variant}
+                  dataUrl={heroSkin.dataUrl}
+                  variant={heroSkin.variant}
                   walk={false}
                   label={accountName}
                   capeDataUrl={hero.cape}

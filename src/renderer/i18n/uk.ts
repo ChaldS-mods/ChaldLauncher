@@ -1174,4 +1174,10 @@ export const uk: Messages = {
   "settings.homeDesignOld": "Повернути старий дизайн",
   "settings.homeDesignNewHint": "Списки тепер відкриваються над головним екраном. Перемикання діє одразу.",
   "settings.homeDesignOldHint": "Увімкнено попередню головну. Натисніть ту саму кнопку, щоб повернутися до панелей.",
+  "settings.homeDoll": "Лялька на головній",
+  "settings.homeDollHint": "Скін персонажа на головному екрані. За замовчуванням показується скін акаунта, а без нього — класичний Стів. Свій PNG-скін 64×64 або 64×32 замінить ляльку на головній.",
+  "settings.homeDollPick": "Вибрати скін",
+  "settings.homeDollChange": "Змінити скін",
+  "settings.homeDollReset": "Повернути стандартну",
+  "settings.homeDollBad": "Потрібен PNG-скін Minecraft 64×64 або 64×32 розміром до 64 КБ.",
 };

@@ -187,6 +187,9 @@ const settingsBase = zod_1.z.object({
     friendsServerUrl: zod_1.z.string().max(300).default('https://chaldserver.dynmap.xyz'),
     developerMode: zod_1.z.boolean(),
     homeStyle: zod_1.z.enum(['unified', 'stage']).default('unified'),
+    /** custom home-stage doll skin (PNG data URL); empty = account skin or built-in Steve */
+    homeSkin: zod_1.z.string().max(120000).regex(/^$|^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, 'Некорректный скин для главной').default(''),
+    homeSkinVariant: zod_1.z.enum(['classic', 'slim']).default('classic'),
 });
 exports.appSettingsSchema = settingsBase.refine((s) => s.memoryMinMb <= s.memoryMaxMb, {
     message: 'Минимум памяти не может быть больше максимума',

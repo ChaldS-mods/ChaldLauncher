@@ -119,6 +119,8 @@ exports.DEFAULT_SETTINGS = {
     friendsServerUrl: 'https://chaldserver.dynmap.xyz',
     developerMode: false,
     homeStyle: 'unified',
+    homeSkin: '',
+    homeSkinVariant: 'classic',
 };
 class SettingsStore {
     file;

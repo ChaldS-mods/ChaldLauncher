@@ -1174,4 +1174,10 @@ export const be: Messages = {
   "settings.homeDesignOld": "Вярнуць стары дызайн",
   "settings.homeDesignNewHint": "Спісы цяпер адкрываюцца над галоўным экранам. Пераключэнне дзейнічае адразу.",
   "settings.homeDesignOldHint": "Уключана ранейшая галоўная. Націсніце тую ж кнопку, каб вярнуцца да панэляў.",
+  "settings.homeDoll": "Кукла на галоўнай",
+  "settings.homeDollHint": "Скін персанажа на галоўным экране. Па змаўчанні паказваецца скін акаўнта, а без яго — класічны Стыў. Свой PNG-скін 64×64 або 64×32 заменіць куклу на галоўнай.",
+  "settings.homeDollPick": "Выбраць скін",
+  "settings.homeDollChange": "Змяніць скін",
+  "settings.homeDollReset": "Вярнуць стандартную",
+  "settings.homeDollBad": "Патрэбен PNG-скін Minecraft 64×64 або 64×32 памерам да 64 КБ.",
 };

@@ -1174,4 +1174,10 @@ export const de: Messages = {
   "settings.homeDesignOld": "Altes Design zurückbringen",
   "settings.homeDesignNewHint": "Listen öffnen sich jetzt über dem Startbildschirm. Die Umstellung gilt sofort.",
   "settings.homeDesignOldHint": "Die frühere Startseite ist aktiv. Drücke dieselbe Taste, um zu den Panels zurückzukehren.",
+  "settings.homeDoll": "Startseiten-Puppe",
+  "settings.homeDollHint": "Charakterskin auf dem Startbildschirm. Standardmäßig wird der Account-Skin angezeigt, ohne einen klassischer Steve. Dein eigener PNG-Skin (64×64 oder 64×32) ersetzt die Puppe auf der Startseite.",
+  "settings.homeDollPick": "Skin wählen",
+  "settings.homeDollChange": "Skin ändern",
+  "settings.homeDollReset": "Auf Standard zurücksetzen",
+  "settings.homeDollBad": "Benötigt einen Minecraft-PNG-Skin 64×64 oder 64×32, bis 64 KB.",
 };

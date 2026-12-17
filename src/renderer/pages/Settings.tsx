@@ -31,6 +31,9 @@ import {
   usePlugins,
 } from '../plugins';
 import type { StudioProject } from '../../shared/studio';
+import { isSlimSkin } from '../../shared/skin';
+import { SkinPreview } from '../components/SkinPreview';
+import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
 
 type Draft = {
   instancesDir: string; downloadsDir: string; downloadThreads: number; downloadCache: boolean; javaPath: string; memAuto: boolean; min: number; max: number; jvmArgs: string;
@@ -46,6 +49,7 @@ type Draft = {
   language: Locale;
   developerMode: boolean;
   homeStyle: AppSettings['homeStyle'];
+  homeSkin: string; homeSkinVariant: AppSettings['homeSkinVariant'];
   aiInstructions: string; aiPluginWriting: boolean;
 };
 
@@ -63,6 +67,7 @@ const toDraft = (s: AppSettings): Draft => ({
   language: s.language ?? 'ru',
   developerMode: s.developerMode ?? false,
   homeStyle: s.homeStyle ?? 'unified',
+  homeSkin: s.homeSkin ?? '', homeSkinVariant: s.homeSkinVariant ?? 'classic',
   aiInstructions: s.aiInstructions ?? '', aiPluginWriting: s.aiPluginWriting ?? false,
 });
 
@@ -109,6 +114,7 @@ export function SettingsPage() {
   const [installingPlugin, setInstallingPlugin] = useState(false);
   const pluginInputRef = useRef<HTMLInputElement>(null);
   const bgInputRef = useRef<HTMLInputElement>(null);
+  const homeSkinInputRef = useRef<HTMLInputElement>(null);
   const { plugins: loadedPlugins, enabled: enabledPluginIds } = usePlugins();
 
   useEffect(() => { if (settings && !d) setD(toDraft(settings)); }, [settings, d]);
@@ -147,6 +153,16 @@ export function SettingsPage() {
   };
   const bgTooLight = toHex(effectiveBg(colors.bg)) !== colors.bg.toLowerCase();
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD({ ...d, [k]: v });
+  const applyHomeStyle = async (style: AppSettings['homeStyle']) => {
+    const prev = useStore.getState().settings?.homeStyle ?? 'unified';
+    set('homeStyle', style);
+    try {
+      await saveSettings({ homeStyle: style });
+    } catch (e) {
+      setD((cur) => (cur ? { ...cur, homeStyle: prev } : cur));
+      toast('error', errMsg(e));
+    }
+  };
   const advice = sys ? recommendMemory({ totalMb: sys.totalMb, modCount: sel?.modCount ?? 0, loader: sel?.loader.type ?? 'vanilla' }) : null;
   const dirty = JSON.stringify(d) !== JSON.stringify(toDraft(settings));
 
@@ -166,7 +182,7 @@ export function SettingsPage() {
   const save = async () => {
     const nums = { width: numOrNull(d.width), height: numOrNull(d.height) };
     for (const [k, v] of Object.entries(nums)) if (v === null || Number.isNaN(v)) return setError(k);
-    const next = { ...settings, instancesDir: d.instancesDir.trim(), downloadsDir: d.downloadsDir.trim(), downloadThreads: d.downloadThreads, downloadCache: d.downloadCache, javaPath: d.javaPath.trim(), memoryAuto: d.memAuto, memoryMinMb: d.min, memoryMaxMb: d.max, jvmArgs: d.jvmArgs, fullscreen: d.fullscreen, closeBehavior: d.closeBehavior, dontShowRepairMenu: d.dontShowRepairMenu, checkUpdates: d.checkUpdates, autoDownloadUpdates: d.autoDownload, autoInstallUpdates: d.autoInstall, updateRepo: d.updateRepo.trim(), uiSounds: d.uiSounds, soundVolume: d.soundVolume, discordRpc: d.discordRpc, discordShowInstance: d.discordShowInstance, themeBg: d.themeBg, themeAccent: d.themeAccent, themeSecondary: d.themeSecondary, themeHighlight: d.themeHighlight, uiScale: d.uiScale, cornerStyle: d.cornerStyle, density: d.density, panelOpacity: d.panelOpacity, accentStrength: d.accentStrength, glow: d.glow, fontMode: d.fontMode, animations: d.animations, compactSidebar: d.compactSidebar, sidebarWidth: d.sidebarWidth, fontScale: d.fontScale, borderWidth: d.borderWidth, elevation: d.elevation, hoverEffect: d.hoverEffect, buttonStyle: d.buttonStyle, titlebarStyle: d.titlebarStyle, sidebarStyle: d.sidebarStyle, navHighlight: d.navHighlight, scrollbarStyle: d.scrollbarStyle, showTagline: d.showTagline, hiddenPages: d.hiddenPages, sidebarSide: d.sidebarSide, panelSide: d.panelSide, panelWidth: d.panelWidth, showStatusBar: d.showStatusBar, customCss: d.customCss, customHtml: d.customHtml, bgImage: d.bgImage, bgOpacity: d.bgOpacity, bgDim: d.bgDim, bgBlur: d.bgBlur, bgPanelBlur: d.bgPanelBlur, bgFit: d.bgFit, bgPosition: d.bgPosition, bgSaturation: d.bgSaturation, bgBrightness: d.bgBrightness, bgHue: d.bgHue, bgMotion: d.bgMotion, aiInstructions: d.aiInstructions.trim(), aiPluginWriting: d.aiPluginWriting, language: d.language, developerMode: d.developerMode, homeStyle: d.homeStyle, dnsMode: d.dnsMode, dnsServers: d.dnsServers.trim(), dnsDohUrl: d.dnsDohUrl.trim(), ...nums };
+    const next = { ...settings, instancesDir: d.instancesDir.trim(), downloadsDir: d.downloadsDir.trim(), downloadThreads: d.downloadThreads, downloadCache: d.downloadCache, javaPath: d.javaPath.trim(), memoryAuto: d.memAuto, memoryMinMb: d.min, memoryMaxMb: d.max, jvmArgs: d.jvmArgs, fullscreen: d.fullscreen, closeBehavior: d.closeBehavior, dontShowRepairMenu: d.dontShowRepairMenu, checkUpdates: d.checkUpdates, autoDownloadUpdates: d.autoDownload, autoInstallUpdates: d.autoInstall, updateRepo: d.updateRepo.trim(), uiSounds: d.uiSounds, soundVolume: d.soundVolume, discordRpc: d.discordRpc, discordShowInstance: d.discordShowInstance, themeBg: d.themeBg, themeAccent: d.themeAccent, themeSecondary: d.themeSecondary, themeHighlight: d.themeHighlight, uiScale: d.uiScale, cornerStyle: d.cornerStyle, density: d.density, panelOpacity: d.panelOpacity, accentStrength: d.accentStrength, glow: d.glow, fontMode: d.fontMode, animations: d.animations, compactSidebar: d.compactSidebar, sidebarWidth: d.sidebarWidth, fontScale: d.fontScale, borderWidth: d.borderWidth, elevation: d.elevation, hoverEffect: d.hoverEffect, buttonStyle: d.buttonStyle, titlebarStyle: d.titlebarStyle, sidebarStyle: d.sidebarStyle, navHighlight: d.navHighlight, scrollbarStyle: d.scrollbarStyle, showTagline: d.showTagline, hiddenPages: d.hiddenPages, sidebarSide: d.sidebarSide, panelSide: d.panelSide, panelWidth: d.panelWidth, showStatusBar: d.showStatusBar, customCss: d.customCss, customHtml: d.customHtml, bgImage: d.bgImage, bgOpacity: d.bgOpacity, bgDim: d.bgDim, bgBlur: d.bgBlur, bgPanelBlur: d.bgPanelBlur, bgFit: d.bgFit, bgPosition: d.bgPosition, bgSaturation: d.bgSaturation, bgBrightness: d.bgBrightness, bgHue: d.bgHue, bgMotion: d.bgMotion, aiInstructions: d.aiInstructions.trim(), aiPluginWriting: d.aiPluginWriting, language: d.language, developerMode: d.developerMode, homeStyle: d.homeStyle, homeSkin: d.homeSkin, homeSkinVariant: d.homeSkinVariant, dnsMode: d.dnsMode, dnsServers: d.dnsServers.trim(), dnsDohUrl: d.dnsDohUrl.trim(), ...nums };
     const p = appSettingsSchema.safeParse(next);
     if (!p.success) return setError(p.error.issues[0]?.message ?? 'error');
     setSaving(true);
@@ -181,6 +197,48 @@ export function SettingsPage() {
   };
 
   const { t } = useI18n();
+
+  const pickHomeSkin = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      if (file.size > 64 * 1024) throw new Error('bad');
+      const raw = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(reader.error ?? new Error('read'));
+        reader.readAsDataURL(file);
+      });
+      const comma = raw.indexOf(',');
+      if (comma < 0) throw new Error('bad');
+      const b64 = raw.slice(comma + 1);
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+      if (bytes.length < pngSig.length || pngSig.some((v, i) => bytes[i] !== v)) throw new Error('bad');
+      const dataUrl = `data:image/png;base64,${b64}`;
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('bad'));
+        img.src = dataUrl;
+      });
+      if (img.naturalWidth !== 64 || (img.naturalHeight !== 64 && img.naturalHeight !== 32)) throw new Error('bad');
+      let variant: AppSettings['homeSkinVariant'] = 'classic';
+      if (img.naturalHeight === 64) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0);
+          const px = ctx.getImageData(0, 0, 64, 64).data;
+          if (isSlimSkin(px, 64, 64)) variant = 'slim';
+        }
+      }
+      setD((cur) => (cur ? { ...cur, homeSkin: dataUrl, homeSkinVariant: variant } : cur));
+    } catch {
+      toast('error', t('settings.homeDollBad'));
+    }
+  };
 
   const pickBackground = async (file: File | undefined) => {
     if (!file) return;
@@ -432,6 +490,27 @@ export function SettingsPage() {
         </div>
       </Section>
 
+      <Section icon="shirt" title={t('settings.homeDoll')}>
+        <p className="muted">{t('settings.homeDollHint')}</p>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <SkinPreview
+            dataUrl={d.homeSkin || DEFAULT_SKIN_DATA_URL}
+            variant={d.homeSkin ? d.homeSkinVariant : DEFAULT_SKIN_VARIANT}
+            scale={4}
+            label={t('settings.homeDoll')}
+          />
+          <div className="row row--wrap">
+            <input ref={homeSkinInputRef} type="file" accept="image/png" hidden onChange={(e) => { void pickHomeSkin(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" className="btn btn--outline" onClick={() => homeSkinInputRef.current?.click()}>
+              <Icon name="image" size={16} /> {d.homeSkin ? t('settings.homeDollChange') : t('settings.homeDollPick')}
+            </button>
+            <button type="button" className="btn btn--sm" disabled={!d.homeSkin} onClick={() => setD({ ...d, homeSkin: '', homeSkinVariant: 'classic' })}>
+              {t('settings.homeDollReset')}
+            </button>
+          </div>
+        </div>
+      </Section>
+
       <Section icon="gear" title={t('settings.interface')}>
         <Field label={t('settings.homeDesign')} hint={t('settings.homeDesignHint')}>
           <div className="segmented" role="group" aria-label={t('settings.homeDesign')}>
@@ -441,7 +520,7 @@ export function SettingsPage() {
                 type="button"
                 className={d.homeStyle === style ? 'is-on' : ''}
                 aria-pressed={d.homeStyle === style}
-                onClick={() => set('homeStyle', style)}
+                onClick={() => void applyHomeStyle(style)}
               >
                 {t(style === 'unified' ? 'settings.homeDesignNew' : 'settings.homeDesignOld')}
               </button>
