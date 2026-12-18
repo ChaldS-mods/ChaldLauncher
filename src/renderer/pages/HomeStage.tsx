@@ -12,7 +12,7 @@ import { readHeroCache, writeHeroCache } from '../heroSkinCache';
 import { useI18n } from '../i18n';
 import { useNewYear, useNyStore } from '../newYear';
 import { sanitizeHtml } from '../sanitize';
-import { activeOp, useStore } from '../store';
+import { activeOp, useStore, type Page } from '../store';
 import { formatDate, formatPlayTime, kindLabel, loaderText, stateText } from '../util';
 
 interface HeroSkin { dataUrl: string; variant: SkinVariant }
@@ -127,7 +127,50 @@ function useHero(): HeroState {
 }
 
 
-type HomePanel = 'instances' | 'mods' | 'friends' | 'wardrobe';
+type HomePanel = 'instances' | 'mods' | 'friends' | 'wardrobe' | 'quick';
+
+interface QuickSection {
+  page: Page;
+  labelKey: string;
+  hintKey: string;
+  icon: string;
+}
+
+const QUICK_GROUPS: { id: string; titleKey: string; items: QuickSection[] }[] = [
+  {
+    id: 'play',
+    titleKey: 'nav.group.play',
+    items: [
+      { page: 'versions', labelKey: 'nav.versions', hintKey: 'home.quick.versions', icon: 'layers' },
+      { page: 'servers', labelKey: 'nav.servers', hintKey: 'home.quick.servers', icon: 'globe' },
+    ],
+  },
+  {
+    id: 'content',
+    titleKey: 'nav.group.content',
+    items: [
+      { page: 'resourcepacks', labelKey: 'nav.resourcepacks', hintKey: 'home.quick.resourcepacks', icon: 'image' },
+      { page: 'modrinth', labelKey: 'nav.modrinth', hintKey: 'home.quick.modrinth', icon: 'download' },
+    ],
+  },
+  {
+    id: 'social',
+    titleKey: 'nav.group.social',
+    items: [
+      { page: 'ai', labelKey: 'nav.ai', hintKey: 'home.quick.ai', icon: 'send' },
+      { page: 'support', labelKey: 'nav.support', hintKey: 'home.quick.support', icon: 'heart' },
+    ],
+  },
+  {
+    id: 'tools',
+    titleKey: 'nav.group.tools',
+    items: [
+      { page: 'improvements', labelKey: 'nav.improvements', hintKey: 'home.quick.improvements', icon: 'bolt' },
+      { page: 'console', labelKey: 'nav.console', hintKey: 'home.quick.console', icon: 'terminal' },
+      { page: 'mojang', labelKey: 'nav.mojang', hintKey: 'home.quick.mojang', icon: 'play' },
+    ],
+  },
+];
 
 /**
  * Flyout anchored to a rail tile. It is positioned in viewport coordinates and clamped to
@@ -197,6 +240,7 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
   const wardrobeRef = useRef<HTMLDivElement>(null);
   const friendsRef = useRef<HTMLDivElement>(null);
   const modsRef = useRef<HTMLDivElement>(null);
+  const quickRef = useRef<HTMLDivElement>(null);
 
   // Escape closes the in-place panel, like any other dialog.
   useEffect(() => {
@@ -228,7 +272,7 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
 
   const openPanel = (next: HomePanel) => {
     if (!enhanced) {
-      go(next);
+      go(next === 'quick' ? 'home' : next);
       return;
     }
     setPanel((cur) => (cur === next ? null : next));
@@ -244,6 +288,7 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
     mods: { icon: 'puzzle', title: t('nav.mods'), hint: t('home.sheet.modsHint') },
     friends: { icon: 'user', title: t('nav.friends'), hint: t('home.sheet.friendsHint') },
     wardrobe: { icon: 'shirt', title: t('nav.wardrobe'), hint: t('home.sheet.wardrobeHint') },
+    quick: { icon: 'grid', title: t('home.quickAccess'), hint: t('home.quickHint') },
   };
 
   /** Shared card frame: the same header/body chrome as the launcher's modal panels. */
@@ -257,9 +302,11 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
             <h2>{m.title}</h2>
             <small>{m.hint}</small>
           </div>
-          <button className="icon-btn" onClick={() => openPage(kind)} aria-label={t('home.sheet.openPage')} title={t('home.sheet.openPage')}>
-            <Icon name="chevron" />
-          </button>
+          {kind !== 'quick' && (
+            <button className="icon-btn" onClick={() => openPage(kind)} aria-label={t('home.sheet.openPage')} title={t('home.sheet.openPage')}>
+              <Icon name="chevron" />
+            </button>
+          )}
           <button className="icon-btn" onClick={() => setPanel(null)} aria-label={t('action.close')} title={t('action.close')}>
             <Icon name="x" />
           </button>
@@ -269,6 +316,34 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
           {kind === 'mods' && <ModsPanel />}
           {kind === 'friends' && <FriendsPanel onOpenPage={() => openPage('friends')} />}
           {kind === 'wardrobe' && <WardrobePanel />}
+          {kind === 'quick' && (
+            <div className="home-panel home-quick">
+              {QUICK_GROUPS.map((group) => (
+                <section key={group.id} className="home-quick__group" aria-label={t(group.titleKey)}>
+                  <h3>{t(group.titleKey)}</h3>
+                  <div className="home-quick__grid">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.page}
+                        className="home-quick__item"
+                        onClick={() => {
+                          setPanel(null);
+                          go(item.page);
+                        }}
+                      >
+                        <span className="home-quick__icon"><Icon name={item.icon} size={18} /></span>
+                        <span className="home-quick__text">
+                          <strong>{t(item.labelKey)}</strong>
+                          <small>{t(item.hintKey)}</small>
+                        </span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
         </div>
       </>
     );
@@ -370,6 +445,16 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
                   </span>
                 </button>
                 {renderRailPanel('mods', modsRef.current)}
+              </div>
+              <div className="home__railSlot" ref={quickRef}>
+                <button className={`tile tile--more${panel === 'quick' ? ' is-open' : ''}`} onClick={() => openPanel('quick')}>
+                  <span className="tile__art"><Icon name="grid" size={30} /></span>
+                  <span className="tile__text">
+                    <strong>{t('home.quickAccess')}</strong>
+                    <small>{t('home.quickHint')}</small>
+                  </span>
+                </button>
+                {renderRailPanel('quick', quickRef.current)}
               </div>
             </nav>
 
