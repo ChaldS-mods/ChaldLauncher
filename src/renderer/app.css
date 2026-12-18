@@ -118,6 +118,8 @@ input, select, textarea { font: inherit; color: inherit; }
 .nav:hover { color: var(--text); background: rgba(var(--accent-rgb), 0.07); }
 .nav.is-active { color: #fff; border-left-color: var(--accent); background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.28), rgba(var(--accent-rgb), 0.06)); box-shadow: var(--glow); }
 .nav.is-active .icon { color: var(--accent-hi); }
+@keyframes nav-reveal { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+.sidebar--legacy .nav { animation: nav-reveal 0.32s ease both; }
 .sidebar__bottom { display: flex; flex-direction: column; gap: var(--s-3); flex: none; padding-top: var(--s-2); }
 .update {
   display: flex; align-items: center; gap: var(--s-3); width: 100%; padding: var(--s-3);

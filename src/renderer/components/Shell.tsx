@@ -2,6 +2,7 @@ import type { UpdateInfo } from '../../shared/types';
 import { call } from '../api';
 import { useI18n } from '../i18n';
 import { usePlugins } from '../plugins';
+import { hideNavItemInNewDesign } from '../navVisibility';
 import { activeOp, useStore, type Page } from '../store';
 import { stateText } from '../util';
 import { DiscordButton } from './Discord';
@@ -133,6 +134,7 @@ export function Sidebar() {
   const go = useStore((s) => s.go);
   const info = useStore((s) => s.info);
   const hidden = useStore((s) => s.settings?.hiddenPages) ?? [];
+  const homeStyle = useStore((s) => s.settings?.homeStyle ?? 'unified');
   const developerMode = useStore((s) => s.settings?.developerMode);
   const pluginPageId = useStore((s) => s.pluginPageId);
   const goPluginPage = useStore((s) => s.goPluginPage);
@@ -150,22 +152,24 @@ export function Sidebar() {
     else if (ub.action === 'check') void checkUpdate();
   };
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${homeStyle === 'stage' ? ' sidebar--legacy' : ''}`}>
       <nav aria-label={t('nav.menu')}>
         {NAV_GROUPS.map((group) => {
           const items = group.items.filter((n) =>
             (n.page === 'settings' || !hidden.includes(n.page))
+            && !hideNavItemInNewDesign(n.page, homeStyle)
             && ((n.page !== 'studio' && n.page !== 'plugins') || developerMode === true));
           if (!items.length) return null;
           return (
             <div key={group.id} className="nav-group" role="group" aria-label={t(`nav.group.${group.id}`)}>
               <div className="nav-group__title" aria-hidden="true">{t(`nav.group.${group.id}`)}</div>
-              {items.map((n) => {
+              {items.map((n, i) => {
                 const active = page === n.page && !pluginPageId;
                 return (
                   <button
                     key={n.page}
                     className={`nav${active ? ' is-active' : ''}`}
+                    style={homeStyle === 'stage' ? { animationDelay: `${i * 25}ms` } : undefined}
                     onClick={() => go(n.page)}
                     title={t(n.labelKey)}
                     aria-current={active ? 'page' : undefined}
