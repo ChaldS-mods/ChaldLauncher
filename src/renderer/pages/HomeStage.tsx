@@ -8,6 +8,7 @@ import { NewYearCountdown, NewYearLetter, NewYearTabs } from '../components/NewY
 import { SkinViewer3D } from '../components/SkinViewer3D';
 import { Cover, ProgressBar } from '../components/ui';
 import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
+import { readHeroCache, writeHeroCache } from '../heroSkinCache';
 import { useI18n } from '../i18n';
 import { useNewYear, useNyStore } from '../newYear';
 import { sanitizeHtml } from '../sanitize';
@@ -23,51 +24,31 @@ const DEFAULT_SKIN: HeroSkin = {
   dataUrl: DEFAULT_SKIN_DATA_URL,
 };
 
-const HERO_CACHE_KEY = 'chald.home.hero.v4';
-
-/** Last worn account skin (and cape) is cached, so the hero comes up instantly without a network round-trip. */
-function readHeroCache(): HeroState {
-  try {
-    const raw = localStorage.getItem(HERO_CACHE_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw) as { skin?: Partial<HeroSkin> | null; cape?: unknown };
-      if (saved.skin && typeof saved.skin.dataUrl === 'string' && saved.skin.dataUrl) {
-        return {
-          skin: { dataUrl: saved.skin.dataUrl, variant: saved.skin.variant === 'slim' ? 'slim' : 'classic' },
-          cape: typeof saved.cape === 'string' && saved.cape ? saved.cape : null,
-          loaded: true,
-        };
-      }
-    }
-  } catch {
-    // private mode / corrupted cache: wait for the account skin instead of showing Steve
-  }
-  return { skin: null, cape: null, loaded: false };
-}
-
-function writeHeroCache(hero: HeroState): void {
-  try {
-    localStorage.setItem(HERO_CACHE_KEY, JSON.stringify({ skin: hero.skin, cape: hero.cape }));
-  } catch {
-    // storage full or disabled: the in-memory character still works
-  }
+/** Last worn account skin (and cape) is cached per account, so the hero comes up instantly without a network round-trip. */
+function cachedHero(account: string): HeroState {
+  const cached = readHeroCache(account);
+  return cached ? { ...cached, loaded: true } : { skin: null, cape: null, loaded: false };
 }
 
 /** The shrine character: the skin actually worn on the account, cached for instant/offline starts, plus the active cape. */
 function useHero(): HeroState {
   const auth = useStore((s) => s.auth);
-  const online = auth?.mode === 'microsoft' && auth.loggedIn;
-  const [hero, setHero] = useState<HeroState>(readHeroCache);
+  const account = auth?.mode === 'microsoft' && auth.loggedIn ? (auth.uuid ?? auth.name ?? '') : '';
+  const online = !!account;
+  const [hero, setHero] = useState<HeroState>(() => cachedHero(account));
   const heroRef = useRef(hero);
   heroRef.current = hero;
 
   useEffect(() => {
     let dead = false;
+    const initial = cachedHero(account);
+    heroRef.current = initial;
+    setHero(initial);
     const patch = (next: Partial<HeroState>) => {
       if (dead) return;
       const merged = { ...heroRef.current, ...next };
       heroRef.current = merged;
-      writeHeroCache(merged);
+      writeHeroCache(account, merged);
       setHero(merged);
     };
 
@@ -140,7 +121,7 @@ function useHero(): HeroState {
       window.removeEventListener('chald:hero-skin', onSkin);
       offPreview();
     };
-  }, [online, auth?.uuid]);
+  }, [account]);
 
   return hero;
 }
