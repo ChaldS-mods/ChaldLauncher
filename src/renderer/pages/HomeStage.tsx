@@ -11,6 +11,7 @@ import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
 import { readHeroCache, writeHeroCache } from '../heroSkinCache';
 import { useI18n } from '../i18n';
 import { useNewYear, useNyStore } from '../newYear';
+import { usePlugins } from '../plugins';
 import { sanitizeHtml } from '../sanitize';
 import { activeOp, useStore, type Page } from '../store';
 import { formatDate, formatPlayTime, kindLabel, loaderText, stateText } from '../util';
@@ -127,49 +128,29 @@ function useHero(): HeroState {
 }
 
 
-type HomePanel = 'instances' | 'mods' | 'friends' | 'wardrobe' | 'quick';
+type HomePanel = 'instances' | 'mods' | 'friends' | 'wardrobe';
 
-interface QuickSection {
+interface HomeLink {
   page: Page;
   labelKey: string;
-  hintKey: string;
   icon: string;
 }
 
-const QUICK_GROUPS: { id: string; titleKey: string; items: QuickSection[] }[] = [
-  {
-    id: 'play',
-    titleKey: 'nav.group.play',
-    items: [
-      { page: 'versions', labelKey: 'nav.versions', hintKey: 'home.quick.versions', icon: 'layers' },
-      { page: 'servers', labelKey: 'nav.servers', hintKey: 'home.quick.servers', icon: 'globe' },
-    ],
-  },
-  {
-    id: 'content',
-    titleKey: 'nav.group.content',
-    items: [
-      { page: 'resourcepacks', labelKey: 'nav.resourcepacks', hintKey: 'home.quick.resourcepacks', icon: 'image' },
-      { page: 'modrinth', labelKey: 'nav.modrinth', hintKey: 'home.quick.modrinth', icon: 'download' },
-    ],
-  },
-  {
-    id: 'social',
-    titleKey: 'nav.group.social',
-    items: [
-      { page: 'ai', labelKey: 'nav.ai', hintKey: 'home.quick.ai', icon: 'send' },
-      { page: 'support', labelKey: 'nav.support', hintKey: 'home.quick.support', icon: 'heart' },
-    ],
-  },
-  {
-    id: 'tools',
-    titleKey: 'nav.group.tools',
-    items: [
-      { page: 'improvements', labelKey: 'nav.improvements', hintKey: 'home.quick.improvements', icon: 'bolt' },
-      { page: 'console', labelKey: 'nav.console', hintKey: 'home.quick.console', icon: 'terminal' },
-      { page: 'mojang', labelKey: 'nav.mojang', hintKey: 'home.quick.mojang', icon: 'play' },
-    ],
-  },
+/** Secondary sections live right on the home screen in the new design. */
+const HOME_SECTIONS: HomeLink[] = [
+  { page: 'versions', labelKey: 'nav.versions', icon: 'layers' },
+  { page: 'servers', labelKey: 'nav.servers', icon: 'globe' },
+  { page: 'resourcepacks', labelKey: 'nav.resourcepacks', icon: 'image' },
+  { page: 'improvements', labelKey: 'nav.improvements', icon: 'bolt' },
+  { page: 'mojang', labelKey: 'nav.mojang', icon: 'play' },
+  { page: 'console', labelKey: 'nav.console', icon: 'terminal' },
+];
+
+/** Chaldi, mod downloads and support sit in the bottom utility row of the home screen. */
+const HOME_BOTTOM_LINKS: HomeLink[] = [
+  { page: 'modrinth', labelKey: 'nav.modrinth', icon: 'download' },
+  { page: 'ai', labelKey: 'nav.ai', icon: 'send' },
+  { page: 'support', labelKey: 'nav.support', icon: 'heart' },
 ];
 
 /**
@@ -234,13 +215,16 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
   const headUrl = useStore((s) => s.headUrl);
   const update = useStore((s) => s.update);
   const ops = useStore((s) => s.ops);
-  const { openWizard, go, select, play, stop } = useStore.getState();
+  const { openWizard, go, goPluginPage, select, play, stop } = useStore.getState();
   const { t } = useI18n();
   const [panel, setPanel] = useState<HomePanel | null>(null);
   const wardrobeRef = useRef<HTMLDivElement>(null);
   const friendsRef = useRef<HTMLDivElement>(null);
   const modsRef = useRef<HTMLDivElement>(null);
-  const quickRef = useRef<HTMLDivElement>(null);
+  const developerMode = useStore((s) => s.settings?.developerMode);
+  const hiddenPages = useStore((s) => s.settings?.hiddenPages) ?? [];
+  const { plugins } = usePlugins();
+  const pluginPages = developerMode === true ? plugins.flatMap((p) => p.pages) : [];
 
   // Escape closes the in-place panel, like any other dialog.
   useEffect(() => {
@@ -272,7 +256,7 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
 
   const openPanel = (next: HomePanel) => {
     if (!enhanced) {
-      go(next === 'quick' ? 'home' : next);
+      go(next);
       return;
     }
     setPanel((cur) => (cur === next ? null : next));
@@ -283,12 +267,16 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
     go(page);
   };
 
+  const goFromHome = (page: Page) => {
+    setPanel(null);
+    go(page);
+  };
+
   const panelMeta: Record<HomePanel, { icon: string; title: string; hint: string }> = {
     instances: { icon: 'cube', title: t('home.allInstances'), hint: t('home.sheet.instancesHint') },
     mods: { icon: 'puzzle', title: t('nav.mods'), hint: t('home.sheet.modsHint') },
     friends: { icon: 'user', title: t('nav.friends'), hint: t('home.sheet.friendsHint') },
     wardrobe: { icon: 'shirt', title: t('nav.wardrobe'), hint: t('home.sheet.wardrobeHint') },
-    quick: { icon: 'grid', title: t('home.quickAccess'), hint: t('home.quickHint') },
   };
 
   /** Shared card frame: the same header/body chrome as the launcher's modal panels. */
@@ -302,11 +290,9 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
             <h2>{m.title}</h2>
             <small>{m.hint}</small>
           </div>
-          {kind !== 'quick' && (
-            <button className="icon-btn" onClick={() => openPage(kind)} aria-label={t('home.sheet.openPage')} title={t('home.sheet.openPage')}>
-              <Icon name="chevron" />
-            </button>
-          )}
+          <button className="icon-btn" onClick={() => openPage(kind)} aria-label={t('home.sheet.openPage')} title={t('home.sheet.openPage')}>
+            <Icon name="chevron" />
+          </button>
           <button className="icon-btn" onClick={() => setPanel(null)} aria-label={t('action.close')} title={t('action.close')}>
             <Icon name="x" />
           </button>
@@ -316,34 +302,6 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
           {kind === 'mods' && <ModsPanel />}
           {kind === 'friends' && <FriendsPanel onOpenPage={() => openPage('friends')} />}
           {kind === 'wardrobe' && <WardrobePanel />}
-          {kind === 'quick' && (
-            <div className="home-panel home-quick">
-              {QUICK_GROUPS.map((group) => (
-                <section key={group.id} className="home-quick__group" aria-label={t(group.titleKey)}>
-                  <h3>{t(group.titleKey)}</h3>
-                  <div className="home-quick__grid">
-                    {group.items.map((item) => (
-                      <button
-                        key={item.page}
-                        className="home-quick__item"
-                        onClick={() => {
-                          setPanel(null);
-                          go(item.page);
-                        }}
-                      >
-                        <span className="home-quick__icon"><Icon name={item.icon} size={18} /></span>
-                        <span className="home-quick__text">
-                          <strong>{t(item.labelKey)}</strong>
-                          <small>{t(item.hintKey)}</small>
-                        </span>
-                        <Icon name="chevron" size={16} />
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
         </div>
       </>
     );
@@ -397,6 +355,17 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
   const updateText = !update || !update.configured
     ? t('update.check')
     : update.hasUpdate ? `${t('update.available')} ${update.latest}` : t('update.upToDate');
+  const visible = (page: Page) => !hiddenPages.includes(page);
+  const sectionLinks: HomeLink[] = [
+    ...HOME_SECTIONS.filter((item) => visible(item.page)),
+    ...(developerMode === true
+      ? [
+          { page: 'studio' as Page, labelKey: 'nav.studio', icon: 'wrench' },
+          { page: 'plugins' as Page, labelKey: 'nav.plugins', icon: 'puzzle' },
+        ].filter((item) => visible(item.page))
+      : []),
+  ];
+  const bottomLinks = HOME_BOTTOM_LINKS.filter((item) => visible(item.page));
 
   return (
     <div className={`home${showLetter ? ' home--letter' : ''}`}>
@@ -446,16 +415,6 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
                 </button>
                 {renderRailPanel('mods', modsRef.current)}
               </div>
-              <div className="home__railSlot" ref={quickRef}>
-                <button className={`tile tile--more${panel === 'quick' ? ' is-open' : ''}`} onClick={() => openPanel('quick')}>
-                  <span className="tile__art"><Icon name="grid" size={30} /></span>
-                  <span className="tile__text">
-                    <strong>{t('home.quickAccess')}</strong>
-                    <small>{t('home.quickHint')}</small>
-                  </span>
-                </button>
-                {renderRailPanel('quick', quickRef.current)}
-              </div>
             </nav>
 
             {/* ---- center: the character ---- */}
@@ -499,6 +458,41 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
                   </div>
                 </section>
               )}
+              {(sectionLinks.length > 0 || pluginPages.length > 0) && (
+                <section className="side-card side-card--sections">
+                  <h3>{t('home.sections')}</h3>
+                  <div className="home-links">
+                    {sectionLinks.map((item) => (
+                      <button
+                        key={item.page}
+                        className="home-link"
+                        onClick={() => goFromHome(item.page)}
+                        title={t(item.labelKey)}
+                      >
+                        <span className="home-link__icon"><Icon name={item.icon} size={16} /></span>
+                        <span>{t(item.labelKey)}</span>
+                      </button>
+                    ))}
+                    {developerMode === true && pluginPages.map((view) => {
+                      const key = `plugin:${view.pluginId ?? ''}:${view.id}`;
+                      return (
+                        <button
+                          key={key}
+                          className="home-link"
+                          onClick={() => {
+                            setPanel(null);
+                            goPluginPage(key);
+                          }}
+                          title={view.title}
+                        >
+                          <span className="home-link__icon"><Icon name={view.icon} size={16} /></span>
+                          <span>{view.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
               <section className="side-card side-card--status">
                 {enhanced && (
                   <button className="status-row" onClick={() => openPanel('instances')}>
@@ -531,6 +525,21 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
           {/* ---- bottom dock: what to play + the big button ---- */}
           <div className="home__dockArea">
             {renderDockPanel()}
+            {bottomLinks.length > 0 && (
+              <nav className="home__utility" aria-label={t('nav.menu')}>
+                {bottomLinks.map((item) => (
+                  <button
+                    key={item.page}
+                    className="home-chip"
+                    onClick={() => goFromHome(item.page)}
+                    title={t(item.labelKey)}
+                  >
+                    <Icon name={item.icon} size={16} />
+                    <span>{t(item.labelKey)}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
             <div className="dock">
             {instances.length === 0 || !selected ? (
               <>

@@ -12,7 +12,7 @@ import { BrandMark } from './NewYear';
 import { SupportButton } from './Support';
 import { ProgressBar } from './ui';
 
-export function TitleBar({ navOpen = false, onToggleNav }: { navOpen?: boolean; onToggleNav?: () => void }) {
+export function TitleBar({ showHome = false, onHome }: { showHome?: boolean; onHome?: () => void }) {
   const auth = useStore((s) => s.auth);
   const headUrl = useStore((s) => s.headUrl);
   const go = useStore((s) => s.go);
@@ -21,15 +21,15 @@ export function TitleBar({ navOpen = false, onToggleNav }: { navOpen?: boolean; 
   return (
     <header className="titlebar">
       <div className="titlebar__left">
-        {onToggleNav && (
+        {showHome && (
           <button
             type="button"
-            className={`icon-btn nav-toggle${navOpen ? ' is-on' : ''}`}
-            onClick={onToggleNav}
-            aria-label={t('nav.menu')}
-            aria-expanded={navOpen}
+            className="icon-btn nav-home"
+            onClick={onHome}
+            aria-label={t('nav.home')}
+            title={t('nav.home')}
           >
-            <Icon name="menu" />
+            <Icon name="home" />
           </button>
         )}
       </div>

@@ -29,7 +29,7 @@ import { StudioPage } from './pages/Studio';
 import { PluginPageView, PluginsPage } from './pages/Plugins';
 import { useI18n } from './i18n';
 import { getPluginsState, reloadPlugins, usePlugins } from './plugins';
-import { isStageHome } from './homeLayout';
+import { isNewDesign, isStageHome } from './homeLayout';
 import { useStore, type Page } from './store';
 
 function PageView({ page }: { page: Page }) {
@@ -178,14 +178,10 @@ export function App() {
   const wizardOpen = useStore((s) => s.wizard.open);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // Only the new stage home is immersive. The old 1.1.0 design keeps the normal sidebar and page padding.
+  // The new design has no app sidebar at all: everything lives on the home screen.
+  // The old 1.1.0 design keeps the classic sidebar and the regular page layout.
+  const newDesign = isNewDesign(homeStyle);
   const stageHome = isStageHome(page, pluginPageId, homeStyle);
-  const [navOpen, setNavOpen] = useState(false);
-  const navHidden = stageHome && !navOpen;
-
-  useEffect(() => {
-    if (stageHome) setNavOpen(false);
-  }, [stageHome]);
 
   useEffect(() => {
     setError(null);
@@ -213,9 +209,9 @@ export function App() {
     return <Boot error={error} retry={() => { useStore.setState({}); setAttempt((a) => a + 1); }} />;
   }
   return (
-    <div className={`app${navHidden ? ' app--nav-hidden' : ''}`}>
-      <TitleBar navOpen={navOpen} onToggleNav={stageHome ? () => setNavOpen((v) => !v) : undefined} />
-      <Sidebar />
+    <div className={`app${newDesign ? ' app--nav-hidden' : ''}`}>
+      <TitleBar showHome={newDesign && (page !== 'home' || !!pluginPageId)} onHome={() => useStore.getState().go('home')} />
+      {!newDesign && <Sidebar />}
       <main className={`main${stageHome ? ' main--stage' : ''}`} id="main">
         <ErrorBoundary key={page}>
           <PageView page={page} />
