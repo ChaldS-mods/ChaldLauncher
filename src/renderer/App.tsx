@@ -29,6 +29,7 @@ import { StudioPage } from './pages/Studio';
 import { PluginPageView, PluginsPage } from './pages/Plugins';
 import { useI18n } from './i18n';
 import { getPluginsState, reloadPlugins, usePlugins } from './plugins';
+import { isStageHome } from './homeLayout';
 import { useStore, type Page } from './store';
 
 function PageView({ page }: { page: Page }) {
@@ -172,17 +173,19 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const page = useStore((s) => s.page);
   const developerMode = useStore((s) => s.settings?.developerMode);
+  const homeStyle = useStore((s) => s.settings?.homeStyle ?? 'unified');
   const pluginPageId = useStore((s) => s.pluginPageId);
   const wizardOpen = useStore((s) => s.wizard.open);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // The stage home is immersive: the app sidebar is hidden unless the user opens it.
+  // Only the new stage home is immersive. The old 1.1.0 design keeps the normal sidebar and page padding.
+  const stageHome = isStageHome(page, pluginPageId, homeStyle);
   const [navOpen, setNavOpen] = useState(false);
-  const navHidden = page === 'home' && !pluginPageId && !navOpen;
+  const navHidden = stageHome && !navOpen;
 
   useEffect(() => {
-    if (page === 'home') setNavOpen(false);
-  }, [page]);
+    if (stageHome) setNavOpen(false);
+  }, [stageHome]);
 
   useEffect(() => {
     setError(null);
@@ -211,9 +214,9 @@ export function App() {
   }
   return (
     <div className={`app${navHidden ? ' app--nav-hidden' : ''}`}>
-      <TitleBar navOpen={navOpen} onToggleNav={page === 'home' ? () => setNavOpen((v) => !v) : undefined} />
+      <TitleBar navOpen={navOpen} onToggleNav={stageHome ? () => setNavOpen((v) => !v) : undefined} />
       <Sidebar />
-      <main className={`main${page === 'home' && !pluginPageId ? ' main--stage' : ''}`} id="main">
+      <main className={`main${stageHome ? ' main--stage' : ''}`} id="main">
         <ErrorBoundary key={page}>
           <PageView page={page} />
         </ErrorBoundary>
