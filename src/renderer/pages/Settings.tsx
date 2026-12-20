@@ -17,8 +17,8 @@ import { useStore } from '../store';
 import { ColorField } from '../components/ColorField';
 import { DEFAULT_THEME, effectiveBg, glassLevel, THEME_PRESETS, toHex, type ThemeColors } from '../../shared/theme';
 import { LAUNCHER_PRESETS, presetMatches, type LauncherPreset } from '../../shared/presets';
-import { applyLook, applyTheme, glassFromSettings, lookFromSettings, themeFromSettings, type LookSettings } from '../theme';
-import { applyBackground, bgFromSettings, DEFAULT_PICKED_OPACITY, pruneBackgrounds, storeBackground } from '../background';
+import { accentStrengthFromSettings, applyLook, applyTheme, glassFromSettings, lookFromSettings, panelOpacityFromSettings, themeFromSettings, type LookSettings } from '../theme';
+import { applyBackground, applyHomeBackground, bgFromSettings, DEFAULT_PICKED_OPACITY, homeBgFromSettings, pruneBackgrounds, storeBackground, useBackgroundUrl } from '../background';
 import { memoryText, numOrNull } from '../util';
 import { NewYearSetting } from '../components/NewYear';
 import { LOCALES, useI18n, type Locale } from '../i18n';
@@ -35,6 +35,8 @@ import { isSlimSkin } from '../../shared/skin';
 import { SkinPreview } from '../components/SkinPreview';
 import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
 import { useAccountSkin } from '../accountSkin';
+import { normalizeHomeSideOrder, normalizeHomeTileLayout, type HomeSideId, type HomeTileId } from '../../shared/home';
+import { HomeLayoutEditor } from '../components/HomeLayoutEditor';
 
 type Draft = {
   instancesDir: string; downloadsDir: string; downloadThreads: number; downloadCache: boolean; javaPath: string; memAuto: boolean; min: number; max: number; jvmArgs: string;
@@ -51,10 +53,16 @@ type Draft = {
   developerMode: boolean;
   homeStyle: AppSettings['homeStyle'];
   homeSkin: string; homeSkinVariant: AppSettings['homeSkinVariant'];
+  homeTileSize: AppSettings['homeTileSize']; homeGlow: number; homeShowHero: boolean;
+  homeRailTiles: HomeTileId[]; homeBottomTiles: HomeTileId[]; homeSideOrder: HomeSideId[];
+  homeBgImage: string; homeBgDim: number; homeBgBlur: number; homeBgFit: AppSettings['homeBgFit']; homeBgPosition: AppSettings['homeBgPosition'];
+  homeBgSaturation: number; homeBgBrightness: number; homeBgHue: number; homeBgMotion: boolean;
   aiInstructions: string; aiPluginWriting: boolean;
 };
 
-const toDraft = (s: AppSettings): Draft => ({
+const toDraft = (s: AppSettings): Draft => {
+  const layout = normalizeHomeTileLayout(s.homeRailTiles, s.homeBottomTiles);
+  return {
   instancesDir: s.instancesDir, downloadsDir: s.downloadsDir, downloadThreads: s.downloadThreads, downloadCache: s.downloadCache, javaPath: s.javaPath, memAuto: s.memoryAuto, min: s.memoryMinMb, max: s.memoryMaxMb, jvmArgs: s.jvmArgs,
   width: String(s.width), height: String(s.height), fullscreen: s.fullscreen, closeBehavior: s.closeBehavior, dontShowRepairMenu: s.dontShowRepairMenu, checkUpdates: s.checkUpdates, autoDownload: s.autoDownloadUpdates, autoInstall: s.autoInstallUpdates, updateRepo: s.updateRepo, uiSounds: s.uiSounds, soundVolume: s.soundVolume, discordRpc: s.discordRpc, discordShowInstance: s.discordShowInstance, themeBg: s.themeBg, themeAccent: s.themeAccent, themeSecondary: s.themeSecondary, themeHighlight: s.themeHighlight,
   uiScale: s.uiScale, cornerStyle: s.cornerStyle, density: s.density ?? 'normal', panelOpacity: s.panelOpacity ?? 100, accentStrength: s.accentStrength ?? 100, glow: s.glow, fontMode: s.fontMode, animations: s.animations, compactSidebar: s.compactSidebar, sidebarWidth: s.sidebarWidth ?? 232,
@@ -69,8 +77,13 @@ const toDraft = (s: AppSettings): Draft => ({
   developerMode: s.developerMode ?? false,
   homeStyle: s.homeStyle ?? 'unified',
   homeSkin: s.homeSkin ?? '', homeSkinVariant: s.homeSkinVariant ?? 'classic',
+  homeTileSize: s.homeTileSize ?? 'normal', homeGlow: s.homeGlow ?? 100, homeShowHero: s.homeShowHero ?? true,
+  homeRailTiles: layout.rail, homeBottomTiles: layout.bottom, homeSideOrder: normalizeHomeSideOrder(s.homeSideOrder),
+  homeBgImage: s.homeBgImage ?? '', homeBgDim: s.homeBgDim ?? 35, homeBgBlur: s.homeBgBlur ?? 0, homeBgFit: s.homeBgFit ?? 'cover', homeBgPosition: s.homeBgPosition ?? 'center',
+  homeBgSaturation: s.homeBgSaturation ?? 100, homeBgBrightness: s.homeBgBrightness ?? 100, homeBgHue: s.homeBgHue ?? 0, homeBgMotion: s.homeBgMotion ?? false,
   aiInstructions: s.aiInstructions ?? '', aiPluginWriting: s.aiPluginWriting ?? false,
-});
+  };
+};
 
 type Tab = 'general' | 'network' | 'account' | 'game' | 'look' | 'layout' | 'ai' | 'discord' | 'plugins' | 'launcher';
 const TABS: { id: Tab; icon: string; key: string }[] = [
@@ -116,13 +129,15 @@ export function SettingsPage() {
   const [installingPlugin, setInstallingPlugin] = useState(false);
   const pluginInputRef = useRef<HTMLInputElement>(null);
   const bgInputRef = useRef<HTMLInputElement>(null);
+  const homeBgInputRef = useRef<HTMLInputElement>(null);
   const homeSkinInputRef = useRef<HTMLInputElement>(null);
   const { plugins: loadedPlugins, enabled: enabledPluginIds } = usePlugins();
+  const homeBgPreviewUrl = useBackgroundUrl(d?.homeBgImage ?? '');
 
   useEffect(() => { if (settings && !d) setD(toDraft(settings)); }, [settings, d]);
   useEffect(() => { void useStore.getState().refreshMemory(); }, []);
   // live preview: the draft colors are shown at once; leaving the page returns to the saved ones
-  const draftTheme = d ? JSON.stringify([d.themeBg, d.themeAccent, d.themeSecondary, d.themeHighlight, glassLevel(d.bgImage, d.bgOpacity), d.panelOpacity, d.accentStrength]) : null;
+  const draftTheme = d ? JSON.stringify([d.themeBg, d.themeAccent, d.themeSecondary, d.themeHighlight, glassLevel(d.homeStyle === 'stage' ? d.bgImage : '', d.bgOpacity), panelOpacityFromSettings(d), accentStrengthFromSettings(d)]) : null;
   useEffect(() => {
     if (!draftTheme) return;
     const [bg, accent, secondary, highlight, glass, panel, strength] = JSON.parse(draftTheme) as [string, string, string, string, number, number, number];
@@ -131,14 +146,17 @@ export function SettingsPage() {
   const draftSettings = d ? ({ ...(settings as AppSettings), ...d } as unknown as AppSettings) : null;
   const draftBg = d ? JSON.stringify(bgFromSettings(draftSettings!)) : null;
   useEffect(() => { if (draftBg) void applyBackground(JSON.parse(draftBg)); }, [draftBg]);
+  const draftHomeBg = d ? JSON.stringify(homeBgFromSettings(draftSettings!)) : null;
+  useEffect(() => { if (draftHomeBg) applyHomeBackground(JSON.parse(draftHomeBg)); }, [draftHomeBg]);
   const draftLook = d ? JSON.stringify(lookFromSettings(draftSettings!)) : null;
   useEffect(() => { if (draftLook) applyLook(JSON.parse(draftLook) as LookSettings); }, [draftLook]);
   useEffect(() => () => {
     const saved = useStore.getState().settings;
     if (saved) {
-      applyTheme(themeFromSettings(saved), glassFromSettings(saved), saved.panelOpacity ?? 100, saved.accentStrength ?? 100);
+      applyTheme(themeFromSettings(saved), glassFromSettings(saved), panelOpacityFromSettings(saved), accentStrengthFromSettings(saved));
       applyLook(lookFromSettings(saved));
       void applyBackground(bgFromSettings(saved));
+      applyHomeBackground(homeBgFromSettings(saved));
     }
   }, []);
   useEffect(() => {
@@ -187,7 +205,12 @@ export function SettingsPage() {
   const save = async () => {
     const nums = { width: numOrNull(d.width), height: numOrNull(d.height) };
     for (const [k, v] of Object.entries(nums)) if (v === null || Number.isNaN(v)) return setError(k);
-    const next = { ...settings, instancesDir: d.instancesDir.trim(), downloadsDir: d.downloadsDir.trim(), downloadThreads: d.downloadThreads, downloadCache: d.downloadCache, javaPath: d.javaPath.trim(), memoryAuto: d.memAuto, memoryMinMb: d.min, memoryMaxMb: d.max, jvmArgs: d.jvmArgs, fullscreen: d.fullscreen, closeBehavior: d.closeBehavior, dontShowRepairMenu: d.dontShowRepairMenu, checkUpdates: d.checkUpdates, autoDownloadUpdates: d.autoDownload, autoInstallUpdates: d.autoInstall, updateRepo: d.updateRepo.trim(), uiSounds: d.uiSounds, soundVolume: d.soundVolume, discordRpc: d.discordRpc, discordShowInstance: d.discordShowInstance, themeBg: d.themeBg, themeAccent: d.themeAccent, themeSecondary: d.themeSecondary, themeHighlight: d.themeHighlight, uiScale: d.uiScale, cornerStyle: d.cornerStyle, density: d.density, panelOpacity: d.panelOpacity, accentStrength: d.accentStrength, glow: d.glow, fontMode: d.fontMode, animations: d.animations, compactSidebar: d.compactSidebar, sidebarWidth: d.sidebarWidth, fontScale: d.fontScale, borderWidth: d.borderWidth, elevation: d.elevation, hoverEffect: d.hoverEffect, buttonStyle: d.buttonStyle, titlebarStyle: d.titlebarStyle, sidebarStyle: d.sidebarStyle, navHighlight: d.navHighlight, scrollbarStyle: d.scrollbarStyle, showTagline: d.showTagline, hiddenPages: d.hiddenPages, sidebarSide: d.sidebarSide, panelSide: d.panelSide, panelWidth: d.panelWidth, showStatusBar: d.showStatusBar, customCss: d.customCss, customHtml: d.customHtml, bgImage: d.bgImage, bgOpacity: d.bgOpacity, bgDim: d.bgDim, bgBlur: d.bgBlur, bgPanelBlur: d.bgPanelBlur, bgFit: d.bgFit, bgPosition: d.bgPosition, bgSaturation: d.bgSaturation, bgBrightness: d.bgBrightness, bgHue: d.bgHue, bgMotion: d.bgMotion, aiInstructions: d.aiInstructions.trim(), aiPluginWriting: d.aiPluginWriting, language: d.language, developerMode: d.developerMode, homeStyle: d.homeStyle, homeSkin: d.homeSkin, homeSkinVariant: d.homeSkinVariant, dnsMode: d.dnsMode, dnsServers: d.dnsServers.trim(), dnsDohUrl: d.dnsDohUrl.trim(), ...nums };
+    const next = { ...settings, instancesDir: d.instancesDir.trim(), downloadsDir: d.downloadsDir.trim(), downloadThreads: d.downloadThreads, downloadCache: d.downloadCache, javaPath: d.javaPath.trim(), memoryAuto: d.memAuto, memoryMinMb: d.min, memoryMaxMb: d.max, jvmArgs: d.jvmArgs, fullscreen: d.fullscreen, closeBehavior: d.closeBehavior, dontShowRepairMenu: d.dontShowRepairMenu, checkUpdates: d.checkUpdates, autoDownloadUpdates: d.autoDownload, autoInstallUpdates: d.autoInstall, updateRepo: d.updateRepo.trim(), uiSounds: d.uiSounds, soundVolume: d.soundVolume, discordRpc: d.discordRpc, discordShowInstance: d.discordShowInstance, themeBg: d.themeBg, themeAccent: d.themeAccent, themeSecondary: d.themeSecondary, themeHighlight: d.themeHighlight, uiScale: d.uiScale, cornerStyle: d.cornerStyle, density: d.density, panelOpacity: d.panelOpacity, accentStrength: d.accentStrength, glow: d.glow, fontMode: d.fontMode, animations: d.animations, compactSidebar: d.compactSidebar, sidebarWidth: d.sidebarWidth, fontScale: d.fontScale, borderWidth: d.borderWidth, elevation: d.elevation, hoverEffect: d.hoverEffect, buttonStyle: d.buttonStyle, titlebarStyle: d.titlebarStyle, sidebarStyle: d.sidebarStyle, navHighlight: d.navHighlight, scrollbarStyle: d.scrollbarStyle, showTagline: d.showTagline, hiddenPages: d.hiddenPages, sidebarSide: d.sidebarSide, panelSide: d.panelSide, panelWidth: d.panelWidth, showStatusBar: d.showStatusBar, customCss: d.customCss, customHtml: d.customHtml, bgImage: d.bgImage, bgOpacity: d.bgOpacity, bgDim: d.bgDim, bgBlur: d.bgBlur, bgPanelBlur: d.bgPanelBlur, bgFit: d.bgFit, bgPosition: d.bgPosition, bgSaturation: d.bgSaturation, bgBrightness: d.bgBrightness, bgHue: d.bgHue, bgMotion: d.bgMotion, aiInstructions: d.aiInstructions.trim(), aiPluginWriting: d.aiPluginWriting, language: d.language, developerMode: d.developerMode, homeStyle: d.homeStyle, homeSkin: d.homeSkin, homeSkinVariant: d.homeSkinVariant,
+      homeTileSize: d.homeTileSize, homeGlow: d.homeGlow, homeShowHero: d.homeShowHero,
+      homeRailTiles: d.homeRailTiles, homeBottomTiles: d.homeBottomTiles, homeSideOrder: d.homeSideOrder,
+      homeBgImage: d.homeBgImage, homeBgDim: d.homeBgDim, homeBgBlur: d.homeBgBlur, homeBgFit: d.homeBgFit, homeBgPosition: d.homeBgPosition,
+      homeBgSaturation: d.homeBgSaturation, homeBgBrightness: d.homeBgBrightness, homeBgHue: d.homeBgHue, homeBgMotion: d.homeBgMotion,
+      dnsMode: d.dnsMode, dnsServers: d.dnsServers.trim(), dnsDohUrl: d.dnsDohUrl.trim(), ...nums };
     const p = appSettingsSchema.safeParse(next);
     if (!p.success) return setError(p.error.issues[0]?.message ?? 'error');
     setSaving(true);
@@ -196,7 +219,7 @@ export function SettingsPage() {
       const { accountMode: _a, offlineName: _o, msClientId: _m, lastInstanceId: _l, ...patch } = p.data;
       const saved = await saveSettings(patch);
       setD(toDraft(saved));
-      void pruneBackgrounds(saved.bgImage);
+      void pruneBackgrounds([saved.bgImage, saved.homeBgImage]);
       toast('ok', t('settings.saved'));
     } catch (e) { setError(errMsg(e)); } finally { setSaving(false); }
   };
@@ -257,6 +280,20 @@ export function SettingsPage() {
         bgDim: cur.bgDim < 25 ? 40 : cur.bgDim,
         bgPanelBlur: cur.bgPanelBlur < 8 ? 16 : cur.bgPanelBlur,
         panelOpacity: cur.panelOpacity > 85 ? 72 : cur.panelOpacity,
+      } : cur));
+    } catch (e) {
+      toast('error', t(e instanceof Error && e.message === 'BG_TOO_BIG' ? 'settings.bgTooBig' : 'settings.bgBad'));
+    }
+  };
+
+  const pickHomeBackground = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const id = await storeBackground(file);
+      setD((cur) => (cur ? {
+        ...cur,
+        homeBgImage: id,
+        homeBgDim: cur.homeBgDim < 25 ? 40 : cur.homeBgDim,
       } : cur));
     } catch (e) {
       toast('error', t(e instanceof Error && e.message === 'BG_TOO_BIG' ? 'settings.bgTooBig' : 'settings.bgBad'));
@@ -469,30 +506,89 @@ export function SettingsPage() {
       </>}
 
       {tab === 'look' && <>
-      <Section icon="image" title={t('settings.presets')}>
-        <p className="muted">{t('settings.presetsHint')}</p>
-        <div className="presets" role="group" aria-label={t('settings.presets')}>
-          {LAUNCHER_PRESETS.map((preset) => {
-            const on = presetMatches(preset, d);
-            return (
+      <Section icon="gear" title={t('settings.interface')}>
+        <Field label={t('settings.homeDesign')} hint={t('settings.homeDesignHint')}>
+          <div className="segmented" role="group" aria-label={t('settings.homeDesign')}>
+            {(['unified', 'stage'] as const).map((style) => (
               <button
-                key={preset.id}
+                key={style}
                 type="button"
-                className={`preset${on ? ' is-on' : ''}`}
-                aria-pressed={on}
-                onClick={() => applyPreset(preset)}
-                title={t('settings.presetApplied')}
+                className={d.homeStyle === style ? 'is-on' : ''}
+                aria-pressed={d.homeStyle === style}
+                onClick={() => void applyHomeStyle(style)}
               >
-                <span className="preset__sw" style={{ background: preset.patch.themeBg }}>
-                  <i style={{ background: preset.patch.themeAccent }} />
-                  <i style={{ background: preset.patch.themeSecondary }} />
-                  <i style={{ background: preset.patch.themeHighlight }} />
-                </span>
-                {t(preset.labelKey)}
+                {t(style === 'unified' ? 'settings.homeDesignNew' : 'settings.homeDesignOld')}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <span className="field__hint">{t(d.homeStyle === 'unified' ? 'settings.homeDesignNewHint' : 'settings.homeDesignOldHint')}</span>
+        </Field>
+        {d.homeStyle === 'unified' && <p className="muted">{t('settings.newStyleHint')}</p>}
+      </Section>
+
+      {d.homeStyle === 'unified' ? <>
+      <Section icon="image" title={t('settings.homeBg')}>
+        <p className="muted">{t('settings.homeBgHint')}</p>
+        {homeBgPreviewUrl && (
+          <div className="home-bg-preview" role="img" aria-label={t('settings.homeBg')}>
+            <div className="home__bg" aria-hidden="true">
+              <div className="home__bgImg" style={{ backgroundImage: `url("${homeBgPreviewUrl}")` }} />
+              <div className="home__bgDim" />
+            </div>
+          </div>
+        )}
+        <div className="row row--wrap">
+          <input ref={homeBgInputRef} type="file" accept="image/*" hidden onChange={(e) => { void pickHomeBackground(e.target.files?.[0]); e.target.value = ''; }} />
+          <button type="button" className="btn btn--outline" onClick={() => homeBgInputRef.current?.click()}><Icon name="image" size={16} /> {d.homeBgImage ? t('settings.bgChange') : t('settings.bgPick')}</button>
+          <button type="button" className="btn btn--sm" disabled={!d.homeBgImage} onClick={() => set('homeBgImage', '')}>{t('settings.bgRemove')}</button>
         </div>
+        {d.homeBgImage && <>
+          <Field label={t('settings.bgFit')}>
+            <div className="segmented" role="group" aria-label={t('settings.bgFit')}>
+              {(['cover', 'contain', 'stretch', 'tile'] as const).map((c) => (
+                <button key={c} type="button" className={d.homeBgFit === c ? 'is-on' : ''} aria-pressed={d.homeBgFit === c} onClick={() => set('homeBgFit', c)}>{t(`settings.bgFit.${c}`)}</button>
+              ))}
+            </div>
+          </Field>
+          <Field label={t('settings.bgPosition')}>
+            <div className="segmented" role="group" aria-label={t('settings.bgPosition')}>
+              {(['center', 'top', 'bottom', 'left', 'right'] as const).map((c) => (
+                <button key={c} type="button" className={d.homeBgPosition === c ? 'is-on' : ''} aria-pressed={d.homeBgPosition === c} onClick={() => set('homeBgPosition', c)}>{t(`settings.bgPosition.${c}`)}</button>
+              ))}
+            </div>
+          </Field>
+          <Field label={`${t('settings.bgDim')}: ${d.homeBgDim}%`}>
+            <input type="range" min={0} max={80} step={5} value={d.homeBgDim} onChange={(e) => set('homeBgDim', Number(e.target.value))} aria-label={t('settings.bgDim')} />
+          </Field>
+          <Field label={`${t('settings.bgBlur')}: ${d.homeBgBlur}px`}>
+            <input type="range" min={0} max={40} step={1} value={d.homeBgBlur} onChange={(e) => set('homeBgBlur', Number(e.target.value))} aria-label={t('settings.bgBlur')} />
+          </Field>
+          <Field label={`${t('settings.bgSaturation')}: ${d.homeBgSaturation}%`}>
+            <input type="range" min={0} max={200} step={5} value={d.homeBgSaturation} onChange={(e) => set('homeBgSaturation', Number(e.target.value))} aria-label={t('settings.bgSaturation')} />
+          </Field>
+          <Field label={`${t('settings.bgBrightness')}: ${d.homeBgBrightness}%`}>
+            <input type="range" min={50} max={150} step={5} value={d.homeBgBrightness} onChange={(e) => set('homeBgBrightness', Number(e.target.value))} aria-label={t('settings.bgBrightness')} />
+          </Field>
+          <Field label={`${t('settings.bgHue')}: ${d.homeBgHue}°`}>
+            <input type="range" min={0} max={360} step={5} value={d.homeBgHue} onChange={(e) => set('homeBgHue', Number(e.target.value))} aria-label={t('settings.bgHue')} />
+          </Field>
+          <div className="row row--between"><span>{t('settings.bgMotion')}</span><Switch checked={d.homeBgMotion} label={t('settings.bgMotion')} onChange={(v) => set('homeBgMotion', v)} /></div>
+        </>}
+      </Section>
+
+      <Section icon="layers" title={t('settings.homeStyle')}>
+        <Field label={t('settings.homeTileSize')}>
+          <div className="segmented" role="group" aria-label={t('settings.homeTileSize')}>
+            {(['compact', 'normal', 'large'] as const).map((s) => (
+              <button key={s} type="button" className={d.homeTileSize === s ? 'is-on' : ''} aria-pressed={d.homeTileSize === s} onClick={() => set('homeTileSize', s)}>{t(`settings.homeTileSize.${s}`)}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label={`${t('settings.homeGlow')}: ${d.homeGlow}%`} hint={t('settings.homeGlowHint')}>
+          <input type="range" min={0} max={100} step={5} value={d.homeGlow} onChange={(e) => set('homeGlow', Number(e.target.value))} aria-label={t('settings.homeGlow')} />
+        </Field>
+        <div className="row row--between"><span>{t('settings.homeShowHero')}</span><Switch checked={d.homeShowHero} label={t('settings.homeShowHero')} onChange={(v) => set('homeShowHero', v)} /></div>
+        <NewYearSetting />
       </Section>
 
       <Section icon="shirt" title={t('settings.homeDoll')}>
@@ -520,23 +616,54 @@ export function SettingsPage() {
         </div>
       </Section>
 
-      <Section icon="gear" title={t('settings.interface')}>
-        <Field label={t('settings.homeDesign')} hint={t('settings.homeDesignHint')}>
-          <div className="segmented" role="group" aria-label={t('settings.homeDesign')}>
-            {(['unified', 'stage'] as const).map((style) => (
-              <button
-                key={style}
-                type="button"
-                className={d.homeStyle === style ? 'is-on' : ''}
-                aria-pressed={d.homeStyle === style}
-                onClick={() => void applyHomeStyle(style)}
-              >
-                {t(style === 'unified' ? 'settings.homeDesignNew' : 'settings.homeDesignOld')}
+      <Section icon="gear" title={t('settings.appearance')}>
+        <p className="muted">{t('settings.themeHint')}</p>
+        <div className="presets" role="group" aria-label={t('settings.themePresets')}>
+          {THEME_PRESETS.map((p) => {
+            const on = (Object.keys(p.colors) as (keyof ThemeColors)[]).every((k) => p.colors[k] === colors[k].toLowerCase());
+            return (
+              <button key={p.id} type="button" className={`preset${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => setColors(p.colors)}>
+                <span className="preset__sw" style={{ background: p.colors.bg }}><i style={{ background: p.colors.accent }} /><i style={{ background: p.colors.secondary }} /><i style={{ background: p.colors.highlight }} /></span>
+                {p.label}
               </button>
-            ))}
-          </div>
-          <span className="field__hint">{t(d.homeStyle === 'unified' ? 'settings.homeDesignNewHint' : 'settings.homeDesignOldHint')}</span>
-        </Field>
+            );
+          })}
+        </div>
+        <ColorField label={t('settings.themeBg')} hint={t('settings.themeBgHint')} value={d.themeBg} onChange={(v) => set('themeBg', v)} />
+        <ColorField label={t('settings.themeAccent')} hint={t('settings.themeAccentHint')} value={d.themeAccent} onChange={(v) => set('themeAccent', v)} />
+        <ColorField label={t('settings.themeSecondary')} value={d.themeSecondary} onChange={(v) => set('themeSecondary', v)} />
+        <ColorField label={t('settings.themeHighlight')} value={d.themeHighlight} onChange={(v) => set('themeHighlight', v)} />
+        {bgTooLight && <p className="faint">{t('settings.themeLightWarn')}</p>}
+        <div className="row"><button type="button" className="btn btn--sm" disabled={JSON.stringify(colors) === JSON.stringify(DEFAULT_THEME)} onClick={() => setColors(DEFAULT_THEME)}>{t('settings.themeReset')}</button></div>
+      </Section>
+      </> : <>
+      <Section icon="image" title={t('settings.presets')}>
+        <p className="muted">{t('settings.presetsHint')}</p>
+        <div className="presets" role="group" aria-label={t('settings.presets')}>
+          {LAUNCHER_PRESETS.map((preset) => {
+            const on = presetMatches(preset, d);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={`preset${on ? ' is-on' : ''}`}
+                aria-pressed={on}
+                onClick={() => applyPreset(preset)}
+                title={t('settings.presetApplied')}
+              >
+                <span className="preset__sw" style={{ background: preset.patch.themeBg }}>
+                  <i style={{ background: preset.patch.themeAccent }} />
+                  <i style={{ background: preset.patch.themeSecondary }} />
+                  <i style={{ background: preset.patch.themeHighlight }} />
+                </span>
+                {t(preset.labelKey)}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section icon="gear" title={t('settings.interface')}>
         <Field label={`${t('settings.uiScale')}: ${d.uiScale}%`} hint={t('settings.uiScaleHint')}>
           <input type="range" min={80} max={130} step={5} value={d.uiScale} onChange={(e) => set('uiScale', Number(e.target.value))} aria-label={t('settings.uiScale')} />
         </Field>
@@ -689,6 +816,7 @@ export function SettingsPage() {
         {bgTooLight && <p className="faint">{t('settings.themeLightWarn')}</p>}
         <div className="row"><button type="button" className="btn btn--sm" disabled={JSON.stringify(colors) === JSON.stringify(DEFAULT_THEME)} onClick={() => setColors(DEFAULT_THEME)}>{t('settings.themeReset')}</button></div>
       </Section>
+      </>}
 
       <Section icon="play" title={t('settings.sounds')}>
         <div className="row row--between"><span>{t('settings.uiSounds')}</span><Switch checked={d.uiSounds} label={t('settings.uiSounds')} onChange={(v) => set('uiSounds', v)} /></div>
@@ -709,32 +837,42 @@ export function SettingsPage() {
         ))}
       </Section>
 
-      <Section icon="cube" title={t('settings.layoutPlace')}>
-        <Field label={t('settings.sidebarSide')}>
-          <div className="segmented" role="group" aria-label={t('settings.sidebarSide')}>
-            {(['left', 'right'] as const).map((c) => (
-              <button key={c} type="button" className={d.sidebarSide === c ? 'is-on' : ''} aria-pressed={d.sidebarSide === c} onClick={() => set('sidebarSide', c)}>{t(`settings.side.${c}`)}</button>
-            ))}
-          </div>
-        </Field>
-        <Field label={t('settings.panelSide')} hint={t('settings.panelSideHint')}>
-          <div className="segmented" role="group" aria-label={t('settings.panelSide')}>
-            {(['right', 'left', 'bottom', 'hidden'] as const).map((c) => (
-              <button key={c} type="button" className={d.panelSide === c ? 'is-on' : ''} aria-pressed={d.panelSide === c} onClick={() => set('panelSide', c)}>{t(`settings.side.${c}`)}</button>
-            ))}
-          </div>
-        </Field>
-        <Field label={`${t('settings.panelWidth')}: ${d.panelWidth}px`}>
-          <input type="range" min={260} max={560} step={10} value={d.panelWidth} disabled={d.panelSide === 'bottom' || d.panelSide === 'hidden'} onChange={(e) => set('panelWidth', Number(e.target.value))} aria-label={t('settings.panelWidth')} />
-        </Field>
-        <div className="row row--between"><span>{t('settings.showStatusBar')}</span><Switch checked={d.showStatusBar} label={t('settings.showStatusBar')} onChange={(v) => set('showStatusBar', v)} /></div>
-      </Section>
+      {d.homeStyle === 'unified' ? (
+        <Section icon="grid" title={t('settings.homeLayout')}>
+          <p className="muted">{t('settings.newStyleHint')}</p>
+          <HomeLayoutEditor
+            value={{ rail: d.homeRailTiles, bottom: d.homeBottomTiles, sideOrder: d.homeSideOrder }}
+            onChange={(v) => setD({ ...d, homeRailTiles: v.rail, homeBottomTiles: v.bottom, homeSideOrder: v.sideOrder })}
+          />
+        </Section>
+      ) : <>
+        <Section icon="cube" title={t('settings.layoutPlace')}>
+          <Field label={t('settings.sidebarSide')}>
+            <div className="segmented" role="group" aria-label={t('settings.sidebarSide')}>
+              {(['left', 'right'] as const).map((c) => (
+                <button key={c} type="button" className={d.sidebarSide === c ? 'is-on' : ''} aria-pressed={d.sidebarSide === c} onClick={() => set('sidebarSide', c)}>{t(`settings.side.${c}`)}</button>
+              ))}
+            </div>
+          </Field>
+          <Field label={t('settings.panelSide')} hint={t('settings.panelSideHint')}>
+            <div className="segmented" role="group" aria-label={t('settings.panelSide')}>
+              {(['right', 'left', 'bottom', 'hidden'] as const).map((c) => (
+                <button key={c} type="button" className={d.panelSide === c ? 'is-on' : ''} aria-pressed={d.panelSide === c} onClick={() => set('panelSide', c)}>{t(`settings.side.${c}`)}</button>
+              ))}
+            </div>
+          </Field>
+          <Field label={`${t('settings.panelWidth')}: ${d.panelWidth}px`}>
+            <input type="range" min={260} max={560} step={10} value={d.panelWidth} disabled={d.panelSide === 'bottom' || d.panelSide === 'hidden'} onChange={(e) => set('panelWidth', Number(e.target.value))} aria-label={t('settings.panelWidth')} />
+          </Field>
+          <div className="row row--between"><span>{t('settings.showStatusBar')}</span><Switch checked={d.showStatusBar} label={t('settings.showStatusBar')} onChange={(v) => set('showStatusBar', v)} /></div>
+        </Section>
 
-      <Section icon="terminal" title={t('settings.customCss')}>
-        <p className="muted">{t('settings.customCssHint')}</p>
-        <textarea className="input code-area" value={d.customCss} spellCheck={false} maxLength={20000} placeholder={'.sidebar { background: #000; }'} onChange={(e) => set('customCss', e.target.value)} aria-label={t('settings.customCss')} />
-        <div className="row"><button type="button" className="btn btn--sm" disabled={!d.customCss} onClick={() => set('customCss', '')}>{t('settings.clear')}</button></div>
-      </Section>
+        <Section icon="terminal" title={t('settings.customCss')}>
+          <p className="muted">{t('settings.customCssHint')}</p>
+          <textarea className="input code-area" value={d.customCss} spellCheck={false} maxLength={20000} placeholder={'.sidebar { background: #000; }'} onChange={(e) => set('customCss', e.target.value)} aria-label={t('settings.customCss')} />
+          <div className="row"><button type="button" className="btn btn--sm" disabled={!d.customCss} onClick={() => set('customCss', '')}>{t('settings.clear')}</button></div>
+        </Section>
+      </>}
 
       <Section icon="home" title={t('settings.customHtml')}>
         <p className="muted">{t('settings.customHtmlHint')}</p>

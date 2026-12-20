@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { SkinVariant } from '../../shared/skin';
+import { normalizeHomeSideOrder, normalizeHomeTileLayout, type HomeSideId, type HomeTileId } from '../../shared/home';
 import { call, on } from '../api';
 import { DownloadDetailsButton } from '../components/DownloadDetailsButton';
 import { FriendsPanel, InstancesPanel, ModsPanel, WardrobePanel } from '../components/HomePanels';
@@ -7,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { NewYearCountdown, NewYearLetter, NewYearTabs } from '../components/NewYear';
 import { SkinViewer3D } from '../components/SkinViewer3D';
 import { Cover, ProgressBar } from '../components/ui';
+import { useBackgroundUrl } from '../background';
 import { DEFAULT_SKIN_DATA_URL, DEFAULT_SKIN_VARIANT } from '../defaultSkin';
 import { readHeroCache, writeHeroCache } from '../heroSkinCache';
 import { useI18n } from '../i18n';
@@ -146,18 +148,28 @@ const HOME_SECTIONS: HomeLink[] = [
   { page: 'console', labelKey: 'nav.console', icon: 'terminal' },
 ];
 
-/** Chaldi, mod downloads and support sit in the bottom utility row of the home screen. */
-const HOME_BOTTOM_LINKS: HomeLink[] = [
-  { page: 'modrinth', labelKey: 'nav.modrinth', icon: 'download' },
-  { page: 'ai', labelKey: 'nav.ai', icon: 'send' },
-  { page: 'support', labelKey: 'nav.support', icon: 'heart' },
-];
+interface HomeTileDef {
+  labelKey: string;
+  icon: string;
+  panel?: HomePanel;
+  page?: Page;
+}
+
+/** Every shortcut that can be placed in the rail or the bottom row of the new-design home. */
+const HOME_TILE_DEFS: Record<HomeTileId, HomeTileDef> = {
+  wardrobe: { labelKey: 'nav.wardrobe', icon: 'shirt', panel: 'wardrobe' },
+  friends: { labelKey: 'nav.friends', icon: 'user', panel: 'friends' },
+  mods: { labelKey: 'nav.mods', icon: 'puzzle', panel: 'mods' },
+  modrinth: { labelKey: 'nav.modrinth', icon: 'download', page: 'modrinth' },
+  ai: { labelKey: 'nav.ai', icon: 'send', page: 'ai' },
+  support: { labelKey: 'nav.support', icon: 'heart', page: 'support' },
+};
 
 /**
  * Flyout anchored to a rail tile. It is positioned in viewport coordinates and clamped to
  * the window, so a tall panel (e.g. mods) can never run off the top/right edge.
  */
-function RailPop({ anchor, label, children }: { anchor: HTMLElement | null; label: string; children: ReactNode }) {
+function RailPop({ anchor, label, placement = 'side', children }: { anchor: HTMLElement | null; label: string; placement?: 'side' | 'above'; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -173,6 +185,12 @@ function RailPop({ anchor, label, children }: { anchor: HTMLElement | null; labe
       const bottomMargin = 40; // and above the status bar
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      if (placement === 'above') {
+        const left = Math.min(Math.max(margin, a.left + a.width / 2 - r.width / 2), vw - r.width - margin);
+        const top = Math.max(topMargin, a.top - r.height - gap);
+        setPos({ left: Math.round(left), top: Math.round(top) });
+        return;
+      }
       const narrow = vw <= 860;
       const left = narrow
         ? Math.min(Math.max(margin, a.left), vw - r.width - margin)
@@ -193,12 +211,12 @@ function RailPop({ anchor, label, children }: { anchor: HTMLElement | null; labe
       window.removeEventListener('scroll', place, true);
       ro.disconnect();
     };
-  }, [anchor]);
+  }, [anchor, placement]);
 
   return (
     <aside
       ref={ref}
-      className="home-pop home-pop--rail"
+      className={`home-pop home-pop--rail${placement === 'above' ? ' home-pop--above' : ''}`}
       role="region"
       aria-label={label}
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
@@ -218,11 +236,17 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
   const { openWizard, go, goPluginPage, select, play, stop } = useStore.getState();
   const { t } = useI18n();
   const [panel, setPanel] = useState<HomePanel | null>(null);
-  const wardrobeRef = useRef<HTMLDivElement>(null);
-  const friendsRef = useRef<HTMLDivElement>(null);
-  const modsRef = useRef<HTMLDivElement>(null);
-  const developerMode = useStore((s) => s.settings?.developerMode);
-  const hiddenPages = useStore((s) => s.settings?.hiddenPages) ?? [];
+  const tileAnchors = useRef<Partial<Record<HomeTileId, HTMLElement | null>>>({});
+  const settings = useStore((s) => s.settings);
+  const developerMode = settings?.developerMode;
+  const hiddenPages = settings?.hiddenPages ?? [];
+  const tileLayout = normalizeHomeTileLayout(settings?.homeRailTiles, settings?.homeBottomTiles);
+  const sideOrder = normalizeHomeSideOrder(settings?.homeSideOrder);
+  const homeTileSize = settings?.homeTileSize ?? 'normal';
+  const homeGlow = Math.max(0, Math.min(100, settings?.homeGlow ?? 100));
+  const homeShowHero = settings?.homeShowHero ?? true;
+  const homeBgImage = settings?.homeBgImage ?? '';
+  const homeBgUrl = useBackgroundUrl(homeBgImage);
   const { plugins } = usePlugins();
   const pluginPages = developerMode === true ? plugins.flatMap((p) => p.pages) : [];
 
@@ -307,10 +331,13 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
     );
   };
 
-  /** The panels live next to their trigger: a flyout by the rail tile, the builds list above the dock. */
-  const renderRailPanel = (kind: HomePanel, anchor: HTMLElement | null) => {
-    if (!enhanced || panel !== kind) return null;
-    return <RailPop anchor={anchor} label={panelMeta[kind].title}>{panelCard(kind)}</RailPop>;
+  /** The panels live next to their trigger: a flyout by the tile, the builds list above the dock. */
+  const renderTilePanel = () => {
+    if (!enhanced || !panel || panel === 'instances') return null;
+    const id = panel as HomeTileId;
+    const anchor = tileAnchors.current[id] ?? null;
+    const placement = tileLayout.bottom.includes(id) ? 'above' : 'side';
+    return <RailPop anchor={anchor} label={panelMeta[panel].title} placement={placement}>{panelCard(panel)}</RailPop>;
   };
 
   const renderDockPanel = () => {
@@ -320,6 +347,28 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
         {panelCard('instances')}
       </aside>
     );
+  };
+
+  const openTile = (id: HomeTileId) => {
+    const def = HOME_TILE_DEFS[id];
+    if (def.panel) openPanel(def.panel);
+    else if (def.page) goFromHome(def.page);
+  };
+
+  const tileSub = (id: HomeTileId): string => {
+    switch (id) {
+      case 'wardrobe': return accountName;
+      case 'friends': return t('nav.profile');
+      case 'mods': return selected ? `${selected.modCount}` : '—';
+      case 'modrinth': return t('nav.modrinth');
+      case 'ai': return 'Chaldi';
+      case 'support': return t('support.button');
+    }
+  };
+
+  const tileArt = (id: HomeTileId) => {
+    if (id === 'wardrobe' && headUrl) return <img src={headUrl} alt="" draggable={false} />;
+    return <Icon name={HOME_TILE_DEFS[id].icon} size={30} />;
   };
 
   const customHtml = useStore((s) => s.settings?.customHtml) ?? '';
@@ -365,10 +414,18 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
         ].filter((item) => visible(item.page))
       : []),
   ];
-  const bottomLinks = HOME_BOTTOM_LINKS.filter((item) => visible(item.page));
 
   return (
-    <div className={`home${showLetter ? ' home--letter' : ''}`}>
+    <div
+      className={`home home--tiles-${homeTileSize}${showLetter ? ' home--letter' : ''}`}
+      style={{ '--home-glow': String(homeGlow / 100) } as CSSProperties}
+    >
+      {homeBgUrl && (
+        <div className="home__bg" aria-hidden="true">
+          <div className="home__bgImg" style={{ backgroundImage: `url("${homeBgUrl}")` }} />
+          <div className="home__bgDim" />
+        </div>
+      )}
       {newYear && (
         <div className="home__top">
           <NewYearTabs />
@@ -381,58 +438,47 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
       ) : (
         <>
           <div className="home__stage">
-            {/* ---- left: big shortcuts ---- */}
+            {/* ---- left: big shortcuts (order and zone come from the home layout settings) ---- */}
             <nav className="home__rail" aria-label={t('nav.home')}>
-              <div className="home__railSlot" ref={wardrobeRef}>
-                <button className={`tile tile--skin${panel === 'wardrobe' ? ' is-open' : ''}`} onClick={() => openPanel('wardrobe')}>
-                  <span className="tile__art">
-                    {headUrl ? <img src={headUrl} alt="" draggable={false} /> : <Icon name="shirt" size={30} />}
-                  </span>
-                  <span className="tile__text">
-                    <strong>{t('nav.wardrobe')}</strong>
-                    <small>{accountName}</small>
-                  </span>
-                </button>
-                {renderRailPanel('wardrobe', wardrobeRef.current)}
-              </div>
-              <div className="home__railSlot" ref={friendsRef}>
-                <button className={`tile tile--friends${panel === 'friends' ? ' is-open' : ''}`} onClick={() => openPanel('friends')}>
-                  <span className="tile__art"><Icon name="user" size={30} /></span>
-                  <span className="tile__text">
-                    <strong>{t('nav.friends')}</strong>
-                    <small>{t('nav.profile')}</small>
-                  </span>
-                </button>
-                {renderRailPanel('friends', friendsRef.current)}
-              </div>
-              <div className="home__railSlot" ref={modsRef}>
-                <button className={`tile tile--mods${panel === 'mods' ? ' is-open' : ''}`} onClick={() => openPanel('mods')}>
-                  <span className="tile__art"><Icon name="puzzle" size={30} /></span>
-                  <span className="tile__text">
-                    <strong>{t('nav.mods')}</strong>
-                    <small>{selected ? `${selected.modCount}` : '—'}</small>
-                  </span>
-                </button>
-                {renderRailPanel('mods', modsRef.current)}
-              </div>
+              {tileLayout.rail.map((id) => {
+                const def = HOME_TILE_DEFS[id];
+                const isOpen = !!def.panel && panel === def.panel;
+                return (
+                  <div className="home__railSlot" key={id}>
+                    <button
+                      ref={(el) => { tileAnchors.current[id] = el; }}
+                      className={`tile tile--${id}${isOpen ? ' is-open' : ''}`}
+                      onClick={() => openTile(id)}
+                    >
+                      <span className="tile__art">{tileArt(id)}</span>
+                      <span className="tile__text">
+                        <strong>{t(def.labelKey)}</strong>
+                        <small>{tileSub(id)}</small>
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
             </nav>
 
             {/* ---- center: the character ---- */}
             <section className="home__hero" aria-label={accountName}>
-              <div className="hero-glow" aria-hidden="true" />
-              <div className="hero-figure">
-                {heroSkin && (
-                  <SkinViewer3D
-                    dataUrl={heroSkin.dataUrl}
-                    variant={heroSkin.variant}
-                    walk={false}
-                    label={accountName}
-                    capeDataUrl={hero.cape}
-                    accessoryMode="cape"
-                  />
-                )}
-              </div>
-              <div className="hero-pedestal" aria-hidden="true" />
+              {homeShowHero && <>
+                <div className="hero-glow" aria-hidden="true" />
+                <div className="hero-figure">
+                  {heroSkin && (
+                    <SkinViewer3D
+                      dataUrl={heroSkin.dataUrl}
+                      variant={heroSkin.variant}
+                      walk={false}
+                      label={accountName}
+                      capeDataUrl={hero.cape}
+                      accessoryMode="cape"
+                    />
+                  )}
+                </div>
+                <div className="hero-pedestal" aria-hidden="true" />
+              </>}
               <button className="hero-name" onClick={() => go('settings')} title={t('settings.account')}>
                 {headUrl && <img src={headUrl} alt="" draggable={false} />}
                 <span>{accountName}</span>
@@ -440,104 +486,120 @@ export function StageHomePage({ enhanced = false }: { enhanced?: boolean }) {
               </button>
             </section>
 
-            {/* ---- right: recent builds and status ---- */}
+            {/* ---- right: recent builds, sections and status (order comes from the home layout settings) ---- */}
             <aside className="home__side">
-              {recent.length > 0 && (
-                <section className="side-card">
-                  <h3>{t('home.recent')}</h3>
-                  <div className="side-list">
-                    {recent.map((i) => (
-                      <button key={i.id} className="recent__item" onClick={() => select(i.id)}>
-                        <Cover inst={i} className="cover--mini" />
-                        <span>
-                          <strong>{i.name}</strong>
-                          <small>{i.mcVersion} · {formatDate(i.lastPlayedAt)}</small>
+              {sideOrder.map((id: HomeSideId) => {
+                if (id === 'recent') {
+                  if (recent.length === 0) return null;
+                  return (
+                    <section key="recent" className="side-card">
+                      <h3>{t('home.recent')}</h3>
+                      <div className="side-list">
+                        {recent.map((i) => (
+                          <button key={i.id} className="recent__item" onClick={() => select(i.id)}>
+                            <Cover inst={i} className="cover--mini" />
+                            <span>
+                              <strong>{i.name}</strong>
+                              <small>{i.mcVersion} · {formatDate(i.lastPlayedAt)}</small>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                }
+                if (id === 'sections') {
+                  if (sectionLinks.length === 0 && pluginPages.length === 0) return null;
+                  return (
+                    <section key="sections" className="side-card side-card--sections">
+                      <h3>{t('home.sections')}</h3>
+                      <div className="home-links">
+                        {sectionLinks.map((item) => (
+                          <button
+                            key={item.page}
+                            className="home-link"
+                            onClick={() => goFromHome(item.page)}
+                            title={t(item.labelKey)}
+                          >
+                            <span className="home-link__icon"><Icon name={item.icon} size={16} /></span>
+                            <span>{t(item.labelKey)}</span>
+                          </button>
+                        ))}
+                        {developerMode === true && pluginPages.map((view) => {
+                          const key = `plugin:${view.pluginId ?? ''}:${view.id}`;
+                          return (
+                            <button
+                              key={key}
+                              className="home-link"
+                              onClick={() => {
+                                setPanel(null);
+                                goPluginPage(key);
+                              }}
+                              title={view.title}
+                            >
+                              <span className="home-link__icon"><Icon name={view.icon} size={16} /></span>
+                              <span>{view.title}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                }
+                return (
+                  <section key="status" className="side-card side-card--status">
+                    {enhanced && (
+                      <button className="status-row" onClick={() => openPanel('instances')}>
+                        <span className="status-row__icon"><Icon name="cube" size={16} /></span>
+                        <span className="status-row__text">
+                          <small>{t('nav.instances')}</small>
+                          <strong>{t('home.allInstances')}</strong>
                         </span>
                       </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-              {(sectionLinks.length > 0 || pluginPages.length > 0) && (
-                <section className="side-card side-card--sections">
-                  <h3>{t('home.sections')}</h3>
-                  <div className="home-links">
-                    {sectionLinks.map((item) => (
-                      <button
-                        key={item.page}
-                        className="home-link"
-                        onClick={() => goFromHome(item.page)}
-                        title={t(item.labelKey)}
-                      >
-                        <span className="home-link__icon"><Icon name={item.icon} size={16} /></span>
-                        <span>{t(item.labelKey)}</span>
-                      </button>
-                    ))}
-                    {developerMode === true && pluginPages.map((view) => {
-                      const key = `plugin:${view.pluginId ?? ''}:${view.id}`;
-                      return (
-                        <button
-                          key={key}
-                          className="home-link"
-                          onClick={() => {
-                            setPanel(null);
-                            goPluginPage(key);
-                          }}
-                          title={view.title}
-                        >
-                          <span className="home-link__icon"><Icon name={view.icon} size={16} /></span>
-                          <span>{view.title}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-              <section className="side-card side-card--status">
-                {enhanced && (
-                  <button className="status-row" onClick={() => openPanel('instances')}>
-                    <span className="status-row__icon"><Icon name="cube" size={16} /></span>
-                    <span className="status-row__text">
-                      <small>{t('nav.instances')}</small>
-                      <strong>{t('home.allInstances')}</strong>
-                    </span>
-                  </button>
-                )}
-                <button className="status-row" onClick={() => go('settings')}>
-                  <span className="status-row__icon"><Icon name="refresh" size={16} /></span>
-                  <span className="status-row__text">
-                    <small>{t('settings.updates')}</small>
-                    <strong className={update?.hasUpdate ? 'is-accent' : ''}>{updateText}</strong>
-                  </span>
-                </button>
-                <button className="status-row" onClick={() => go('console', { consoleTab: 'network' })}>
-                  <span className="status-row__icon"><Icon name="shield" size={16} /></span>
-                  <span className="status-row__text">
-                    <small>{t('console.network')}</small>
-                    <strong>{t('console.title')}</strong>
-                  </span>
-                </button>
-              </section>
+                    )}
+                    <button className="status-row" onClick={() => go('settings')}>
+                      <span className="status-row__icon"><Icon name="refresh" size={16} /></span>
+                      <span className="status-row__text">
+                        <small>{t('settings.updates')}</small>
+                        <strong className={update?.hasUpdate ? 'is-accent' : ''}>{updateText}</strong>
+                      </span>
+                    </button>
+                    <button className="status-row" onClick={() => go('console', { consoleTab: 'network' })}>
+                      <span className="status-row__icon"><Icon name="shield" size={16} /></span>
+                      <span className="status-row__text">
+                        <small>{t('console.network')}</small>
+                        <strong>{t('console.title')}</strong>
+                      </span>
+                    </button>
+                  </section>
+                );
+              })}
               {customHtml.trim() && <div className="custom-html" dangerouslySetInnerHTML={{ __html: sanitizeHtml(customHtml) }} />}
             </aside>
           </div>
 
+          {renderTilePanel()}
+
           {/* ---- bottom dock: what to play + the big button ---- */}
           <div className="home__dockArea">
             {renderDockPanel()}
-            {bottomLinks.length > 0 && (
+            {tileLayout.bottom.length > 0 && (
               <nav className="home__utility" aria-label={t('nav.menu')}>
-                {bottomLinks.map((item) => (
-                  <button
-                    key={item.page}
-                    className="home-chip"
-                    onClick={() => goFromHome(item.page)}
-                    title={t(item.labelKey)}
-                  >
-                    <Icon name={item.icon} size={16} />
-                    <span>{t(item.labelKey)}</span>
-                  </button>
-                ))}
+                {tileLayout.bottom.map((id) => {
+                  const def = HOME_TILE_DEFS[id];
+                  return (
+                    <button
+                      key={id}
+                      ref={(el) => { tileAnchors.current[id] = el; }}
+                      className={`home-chip home-chip--${id}`}
+                      onClick={() => openTile(id)}
+                      title={t(def.labelKey)}
+                    >
+                      <Icon name={def.icon} size={16} />
+                      <span>{t(def.labelKey)}</span>
+                    </button>
+                  );
+                })}
               </nav>
             )}
             <div className="dock">

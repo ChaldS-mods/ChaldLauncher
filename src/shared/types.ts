@@ -1,5 +1,6 @@
 import type { DnsMode } from './dns';
 import type { SkinVariant } from './skin';
+import type { HomeSideId, HomeTileId, HomeTileSize } from './home';
 
 export type LoaderType = 'vanilla' | 'fabric' | 'quilt' | 'forge' | 'neoforge';
 export type InstanceKind = 'official' | 'modded' | 'custom';
@@ -206,6 +207,36 @@ export interface AppSettings {
   homeSkin: string;
   /** model of the custom home-stage doll: classic (4-pixel arms) or slim (3-pixel arms) */
   homeSkinVariant: 'classic' | 'slim';
+  /** new-design home background picture id (renderer IndexedDB); '' = none */
+  homeBgImage: string;
+  /** darkening of the new-design home picture, 0..80 % */
+  homeBgDim: number;
+  /** blur of the new-design home picture, 0..40 px */
+  homeBgBlur: number;
+  /** how the new-design home picture fills the home screen */
+  homeBgFit: 'cover' | 'contain' | 'stretch' | 'tile';
+  /** where the new-design home picture is anchored */
+  homeBgPosition: 'center' | 'top' | 'bottom' | 'left' | 'right';
+  /** new-design home picture saturation, 0..200 % */
+  homeBgSaturation: number;
+  /** new-design home picture brightness, 50..150 % */
+  homeBgBrightness: number;
+  /** new-design home picture hue rotation, 0..360 degrees */
+  homeBgHue: number;
+  /** slow drift of the new-design home picture */
+  homeBgMotion: boolean;
+  /** tile size on the new-design home screen */
+  homeTileSize: HomeTileSize;
+  /** glow intensity of the new-design home screen, 0..100 */
+  homeGlow: number;
+  /** show the character on the new-design home screen */
+  homeShowHero: boolean;
+  /** shortcut tiles in the left rail of the new-design home, in order */
+  homeRailTiles: HomeTileId[];
+  /** shortcut tiles in the bottom row of the new-design home, in order */
+  homeBottomTiles: HomeTileId[];
+  /** order of the right-column cards on the new-design home */
+  homeSideOrder: HomeSideId[];
 }
 
 

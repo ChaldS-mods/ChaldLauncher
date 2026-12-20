@@ -37,6 +37,7 @@ exports.SettingsStore = exports.DEFAULT_SETTINGS = void 0;
 const path = __importStar(require("node:path"));
 const dns_1 = require("../shared/dns");
 const theme_1 = require("../shared/theme");
+const home_1 = require("../shared/home");
 const schemas_1 = require("../shared/schemas");
 const errors_1 = require("./errors");
 const storage_1 = require("./storage");
@@ -121,6 +122,21 @@ exports.DEFAULT_SETTINGS = {
     homeStyle: 'unified',
     homeSkin: '',
     homeSkinVariant: 'classic',
+    homeBgImage: '',
+    homeBgDim: 35,
+    homeBgBlur: 0,
+    homeBgFit: 'cover',
+    homeBgPosition: 'center',
+    homeBgSaturation: 100,
+    homeBgBrightness: 100,
+    homeBgHue: 0,
+    homeBgMotion: false,
+    homeTileSize: 'normal',
+    homeGlow: 100,
+    homeShowHero: true,
+    homeRailTiles: [...home_1.DEFAULT_HOME_RAIL_TILES],
+    homeBottomTiles: [...home_1.DEFAULT_HOME_BOTTOM_TILES],
+    homeSideOrder: [...home_1.DEFAULT_HOME_SIDE_ORDER],
 };
 class SettingsStore {
     file;

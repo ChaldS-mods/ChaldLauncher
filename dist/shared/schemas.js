@@ -5,6 +5,7 @@ const zod_1 = require("zod");
 const dns_1 = require("./dns");
 const mojang_1 = require("./mojang");
 const presence_1 = require("./presence");
+const home_1 = require("./home");
 exports.presencePageSchema = zod_1.z.enum(presence_1.PRESENCE_PAGES);
 exports.offlineNameSchema = zod_1.z.string().regex(/^[A-Za-z0-9_]{3,16}$/, 'Ник: 3–16 символов, только A-Z, a-z, 0-9 и «_»');
 exports.elyLoginSchema = zod_1.z.object({
@@ -190,6 +191,21 @@ const settingsBase = zod_1.z.object({
     /** custom home-stage doll skin (PNG data URL); empty = account skin or built-in Steve */
     homeSkin: zod_1.z.string().max(120000).regex(/^$|^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, 'Некорректный скин для главной').default(''),
     homeSkinVariant: zod_1.z.enum(['classic', 'slim']).default('classic'),
+    homeBgImage: zod_1.z.string().max(64).regex(/^[\w-]*$/).default(''),
+    homeBgDim: zod_1.z.number().int().min(0).max(80).default(35),
+    homeBgBlur: zod_1.z.number().int().min(0).max(40).default(0),
+    homeBgFit: zod_1.z.enum(['cover', 'contain', 'stretch', 'tile']).default('cover'),
+    homeBgPosition: zod_1.z.enum(['center', 'top', 'bottom', 'left', 'right']).default('center'),
+    homeBgSaturation: zod_1.z.number().int().min(0).max(200).default(100),
+    homeBgBrightness: zod_1.z.number().int().min(50).max(150).default(100),
+    homeBgHue: zod_1.z.number().int().min(0).max(360).default(0),
+    homeBgMotion: zod_1.z.boolean().default(false),
+    homeTileSize: zod_1.z.enum(home_1.HOME_TILE_SIZES).default('normal'),
+    homeGlow: zod_1.z.number().int().min(0).max(100).default(100),
+    homeShowHero: zod_1.z.boolean().default(true),
+    homeRailTiles: zod_1.z.array(zod_1.z.enum(home_1.HOME_TILE_IDS)).max(home_1.HOME_TILE_IDS.length).default([...home_1.DEFAULT_HOME_RAIL_TILES]),
+    homeBottomTiles: zod_1.z.array(zod_1.z.enum(home_1.HOME_TILE_IDS)).max(home_1.HOME_TILE_IDS.length).default([...home_1.DEFAULT_HOME_BOTTOM_TILES]),
+    homeSideOrder: zod_1.z.array(zod_1.z.enum(home_1.HOME_SIDE_IDS)).max(home_1.HOME_SIDE_IDS.length).default([...home_1.DEFAULT_HOME_SIDE_ORDER]),
 });
 exports.appSettingsSchema = settingsBase.refine((s) => s.memoryMinMb <= s.memoryMaxMb, {
     message: 'Минимум памяти не может быть больше максимума',

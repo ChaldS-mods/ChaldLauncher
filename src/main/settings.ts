@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import type { AppSettings } from '../shared/types';
 import { DEFAULT_DNS_SERVERS, DEFAULT_DOH_URL } from '../shared/dns';
 import { DEFAULT_THEME } from '../shared/theme';
+import { DEFAULT_HOME_BOTTOM_TILES, DEFAULT_HOME_RAIL_TILES, DEFAULT_HOME_SIDE_ORDER } from '../shared/home';
 import { appSettingsPatchSchema, appSettingsSchema } from '../shared/schemas';
 import { AppError } from './errors';
 import { readJson, writeJsonAtomic } from './storage';
@@ -87,6 +88,21 @@ export const DEFAULT_SETTINGS: AppSettings = {
   homeStyle: 'unified',
   homeSkin: '',
   homeSkinVariant: 'classic',
+  homeBgImage: '',
+  homeBgDim: 35,
+  homeBgBlur: 0,
+  homeBgFit: 'cover',
+  homeBgPosition: 'center',
+  homeBgSaturation: 100,
+  homeBgBrightness: 100,
+  homeBgHue: 0,
+  homeBgMotion: false,
+  homeTileSize: 'normal',
+  homeGlow: 100,
+  homeShowHero: true,
+  homeRailTiles: [...DEFAULT_HOME_RAIL_TILES],
+  homeBottomTiles: [...DEFAULT_HOME_BOTTOM_TILES],
+  homeSideOrder: [...DEFAULT_HOME_SIDE_ORDER],
 };
 
 export class SettingsStore {

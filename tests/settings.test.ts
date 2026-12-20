@@ -51,6 +51,54 @@ describe('SettingsStore', () => {
     await s.set({ dontShowRepairMenu: true });
     expect((await new SettingsStore(file).get()).dontShowRepairMenu).toBe(true);
   });
+  it('persists the new-design home background and layout', async () => {
+    const s = new SettingsStore(file);
+    await s.set({
+      homeStyle: 'unified',
+      homeBgImage: 'bg1',
+      homeBgDim: 55,
+      homeBgBlur: 12,
+      homeBgFit: 'contain',
+      homeBgPosition: 'top',
+      homeBgSaturation: 140,
+      homeBgBrightness: 90,
+      homeBgHue: 180,
+      homeBgMotion: true,
+      homeTileSize: 'large',
+      homeGlow: 45,
+      homeShowHero: false,
+      homeRailTiles: ['wardrobe', 'modrinth'],
+      homeBottomTiles: ['friends', 'mods', 'ai', 'support'],
+      homeSideOrder: ['status', 'recent', 'sections'],
+    });
+    expect(await new SettingsStore(file).get()).toMatchObject({
+      homeBgImage: 'bg1',
+      homeBgDim: 55,
+      homeBgBlur: 12,
+      homeBgFit: 'contain',
+      homeBgPosition: 'top',
+      homeBgSaturation: 140,
+      homeBgBrightness: 90,
+      homeBgHue: 180,
+      homeBgMotion: true,
+      homeTileSize: 'large',
+      homeGlow: 45,
+      homeShowHero: false,
+      homeRailTiles: ['wardrobe', 'modrinth'],
+      homeBottomTiles: ['friends', 'mods', 'ai', 'support'],
+      homeSideOrder: ['status', 'recent', 'sections'],
+    });
+  });
+  it('rejects invalid new-design home values', async () => {
+    const s = new SettingsStore(file);
+    await expect(s.set({ homeBgImage: 'bad/id' })).rejects.toThrow();
+    await expect(s.set({ homeBgDim: 90 })).rejects.toThrow();
+    await expect(s.set({ homeBgFit: 'zoom' })).rejects.toThrow();
+    await expect(s.set({ homeTileSize: 'huge' })).rejects.toThrow();
+    await expect(s.set({ homeGlow: 120 })).rejects.toThrow();
+    await expect(s.set({ homeRailTiles: ['unknown'] })).rejects.toThrow();
+    await expect(s.set({ homeSideOrder: ['unknown'] })).rejects.toThrow();
+  });
   it('rejects unknown keys and relative paths', async () => {
     const s = new SettingsStore(file);
     await expect(s.set({ evil: 1 })).rejects.toThrow();

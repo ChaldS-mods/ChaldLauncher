@@ -1,6 +1,7 @@
 import { DEFAULT_THEME, deriveTheme, glassLevel, glassVars, isDefaultTheme, THEME_KEYS, type ThemeColors } from '../shared/theme';
 import { readBgCache } from './background';
 import type { AppSettings } from '../shared/types';
+import { isNewDesign } from './homeLayout';
 
 const CACHE_KEY = 'chald-theme';
 let applied: string[] = [];
@@ -9,8 +10,18 @@ export const themeFromSettings = (s: Pick<AppSettings, 'themeBg' | 'themeAccent'
   bg: s.themeBg, accent: s.themeAccent, secondary: s.themeSecondary, highlight: s.themeHighlight,
 });
 
-/** Interface opacity for the saved settings: below 1 only while a custom background picture is set. */
-export const glassFromSettings = (s: Pick<AppSettings, 'bgImage' | 'bgOpacity'>): number => glassLevel(s.bgImage, s.bgOpacity);
+/** Interface opacity for the saved settings: below 1 only while the old design has a background picture. */
+export const glassFromSettings = (s: Pick<AppSettings, 'bgImage' | 'bgOpacity' | 'homeStyle'>): number =>
+  s.homeStyle === 'stage' ? glassLevel(s.bgImage, s.bgOpacity) : 1;
+
+/**
+ * Panel transparency and accent strength are sliders of the old design only.
+ * The new design always uses the neutral value, whatever the old design had saved.
+ */
+export const panelOpacityFromSettings = (s: Pick<AppSettings, 'panelOpacity' | 'homeStyle'>): number =>
+  isNewDesign(s.homeStyle) ? 100 : (s.panelOpacity ?? 100);
+export const accentStrengthFromSettings = (s: Pick<AppSettings, 'accentStrength' | 'homeStyle'>): number =>
+  isNewDesign(s.homeStyle) ? 100 : (s.accentStrength ?? 100);
 
 /** Sets (or, for default colors on fully opaque panels, removes) the CSS variables on <html>. */
 export function applyTheme(colors: ThemeColors, glass = 1, panelOpacity = 100, accentStrength = 100): void {
@@ -125,7 +136,20 @@ export function applyLook(l: LookSettings): void {
   window.chald?.setZoom?.(l.uiScale / 100);
 }
 
-export const lookFromSettings = (s: AppSettings): LookSettings => ({
+/** The look of a fresh install. The new design always runs on it: its own options live on the home screen. */
+export const NEUTRAL_LOOK: LookSettings = {
+  uiScale: 100, cornerStyle: 'normal', density: 'normal', glow: 100, fontScale: 100, borderWidth: 1, elevation: 100,
+  hoverEffect: 'glow', buttonStyle: 'solid', titlebarStyle: 'gradient', sidebarStyle: 'gradient', navHighlight: 'bar',
+  scrollbarStyle: 'thin', showTagline: true, fontMode: 'pixel', animations: true, compactSidebar: false, sidebarWidth: 232,
+  sidebarSide: 'left', panelSide: 'right', panelWidth: 380, showStatusBar: true, customCss: '',
+};
+
+/**
+ * Old-design appearance settings (scale, corners, fonts, sidebar, side panel, custom CSS, ...).
+ * They are only honoured by the old 1.1.0 design; in the new design they are switched off
+ * (the saved values stay untouched and come back when the old design is selected again).
+ */
+export const lookFromSettings = (s: AppSettings): LookSettings => isNewDesign(s.homeStyle) ? { ...NEUTRAL_LOOK } : ({
   uiScale: s.uiScale, cornerStyle: s.cornerStyle, density: s.density ?? 'normal', glow: s.glow,
   fontScale: s.fontScale ?? 100, borderWidth: s.borderWidth ?? 1, elevation: s.elevation ?? 100,
   hoverEffect: s.hoverEffect ?? 'glow', buttonStyle: s.buttonStyle ?? 'solid',

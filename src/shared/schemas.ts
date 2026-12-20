@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isValidDohUrl, parseDnsServers } from './dns';
 import { MOJANG_GAMES } from './mojang';
 import { PRESENCE_PAGES } from './presence';
+import { DEFAULT_HOME_BOTTOM_TILES, DEFAULT_HOME_RAIL_TILES, DEFAULT_HOME_SIDE_ORDER, HOME_SIDE_IDS, HOME_TILE_IDS, HOME_TILE_SIZES } from './home';
 
 export const presencePageSchema = z.enum(PRESENCE_PAGES);
 
@@ -215,6 +216,21 @@ const settingsBase = z.object({
   /** custom home-stage doll skin (PNG data URL); empty = account skin or built-in Steve */
   homeSkin: z.string().max(120000).regex(/^$|^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, 'Некорректный скин для главной').default(''),
   homeSkinVariant: z.enum(['classic', 'slim']).default('classic'),
+  homeBgImage: z.string().max(64).regex(/^[\w-]*$/).default(''),
+  homeBgDim: z.number().int().min(0).max(80).default(35),
+  homeBgBlur: z.number().int().min(0).max(40).default(0),
+  homeBgFit: z.enum(['cover', 'contain', 'stretch', 'tile']).default('cover'),
+  homeBgPosition: z.enum(['center', 'top', 'bottom', 'left', 'right']).default('center'),
+  homeBgSaturation: z.number().int().min(0).max(200).default(100),
+  homeBgBrightness: z.number().int().min(50).max(150).default(100),
+  homeBgHue: z.number().int().min(0).max(360).default(0),
+  homeBgMotion: z.boolean().default(false),
+  homeTileSize: z.enum(HOME_TILE_SIZES).default('normal'),
+  homeGlow: z.number().int().min(0).max(100).default(100),
+  homeShowHero: z.boolean().default(true),
+  homeRailTiles: z.array(z.enum(HOME_TILE_IDS)).max(HOME_TILE_IDS.length).default([...DEFAULT_HOME_RAIL_TILES]),
+  homeBottomTiles: z.array(z.enum(HOME_TILE_IDS)).max(HOME_TILE_IDS.length).default([...DEFAULT_HOME_BOTTOM_TILES]),
+  homeSideOrder: z.array(z.enum(HOME_SIDE_IDS)).max(HOME_SIDE_IDS.length).default([...DEFAULT_HOME_SIDE_ORDER]),
 });
 
 export const appSettingsSchema = settingsBase.refine((s) => s.memoryMinMb <= s.memoryMaxMb, {

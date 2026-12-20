@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { AppSettings } from '../shared/types';
 
 /** Custom window background: any picture, with the interface turned translucent over it.
@@ -7,9 +8,29 @@ export type BgSettings = Pick<AppSettings,
   | 'bgSaturation' | 'bgBrightness' | 'bgHue' | 'bgMotion'>;
 
 export const bgFromSettings = (s: AppSettings): BgSettings => ({
-  bgImage: s.bgImage, bgOpacity: s.bgOpacity, bgDim: s.bgDim, bgBlur: s.bgBlur, bgPanelBlur: s.bgPanelBlur,
+  // The old window background belongs to the old design; in the new design it is disabled
+  // and the home screen uses its own picture (homeBg*).
+  bgImage: s.homeStyle === 'stage' ? s.bgImage : '',
+  bgOpacity: s.bgOpacity, bgDim: s.bgDim, bgBlur: s.bgBlur, bgPanelBlur: s.bgPanelBlur,
   bgFit: s.bgFit ?? 'cover', bgPosition: s.bgPosition ?? 'center',
   bgSaturation: s.bgSaturation ?? 100, bgBrightness: s.bgBrightness ?? 100, bgHue: s.bgHue ?? 0, bgMotion: s.bgMotion ?? false,
+});
+
+/** New-design home background: a picture behind the home stage only, with its own sliders. */
+export type HomeBgSettings = Pick<AppSettings,
+  'homeBgImage' | 'homeBgDim' | 'homeBgBlur' | 'homeBgFit' | 'homeBgPosition'
+  | 'homeBgSaturation' | 'homeBgBrightness' | 'homeBgHue' | 'homeBgMotion'>;
+
+export const homeBgFromSettings = (s: AppSettings): HomeBgSettings => ({
+  homeBgImage: s.homeBgImage ?? '',
+  homeBgDim: s.homeBgDim ?? 35,
+  homeBgBlur: s.homeBgBlur ?? 0,
+  homeBgFit: s.homeBgFit ?? 'cover',
+  homeBgPosition: s.homeBgPosition ?? 'center',
+  homeBgSaturation: s.homeBgSaturation ?? 100,
+  homeBgBrightness: s.homeBgBrightness ?? 100,
+  homeBgHue: s.homeBgHue ?? 0,
+  homeBgMotion: s.homeBgMotion ?? false,
 });
 
 const DB_NAME = 'chald-ui';
@@ -82,11 +103,12 @@ export async function storeBackground(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/** Deletes every stored picture except `keep` (the one saved in settings). */
-export async function pruneBackgrounds(keep: string): Promise<void> {
+/** Deletes every stored picture except the ids saved in settings (old and new design backgrounds). */
+export async function pruneBackgrounds(keep: string | string[]): Promise<void> {
+  const keepSet = new Set((Array.isArray(keep) ? keep : [keep]).filter(Boolean));
   try {
     const keys = (await tx('readonly', (s) => s.getAllKeys())) as IDBValidKey[];
-    for (const k of keys) if (k !== keep) await tx('readwrite', (s) => s.delete(k));
+    for (const k of keys) if (!keepSet.has(String(k))) await tx('readwrite', (s) => s.delete(k));
   } catch { /* best effort */ }
 }
 
@@ -178,4 +200,49 @@ export async function applyBackground(b: BgSettings): Promise<void> {
     imgEl!.classList.add('is-ready');
     if (old) setTimeout(() => URL.revokeObjectURL(old), 500);
   } catch { root.classList.remove('has-bg'); }
+}
+
+
+/** Resolves a stored picture id to a temporary object URL for an <img>/CSS background. */
+export function useBackgroundUrl(id: string): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    setUrl(null);
+    if (!id) return;
+    let dead = false;
+    let created: string | null = null;
+    void (async () => {
+      try {
+        const blob = (await tx('readonly', (s) => s.get(id))) as Blob | undefined;
+        if (dead || !blob) return;
+        created = URL.createObjectURL(blob);
+        setUrl(created);
+      } catch {
+        /* missing / unreadable picture: leave the layer empty */
+      }
+    })();
+    return () => {
+      dead = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [id]);
+  return url;
+}
+
+/** Applies the new-design home background CSS variables; the picture itself is rendered by the home stage. */
+export function applyHomeBackground(b: HomeBgSettings): void {
+  const root = document.documentElement;
+  const st = root.style;
+  const on = !!b.homeBgImage;
+  root.classList.toggle('has-home-bg', on);
+  const fit = BG_FIT[b.homeBgFit ?? 'cover'] ?? BG_FIT.cover;
+  st.setProperty('--home-bg-size', fit.size);
+  st.setProperty('--home-bg-repeat', fit.repeat);
+  st.setProperty('--home-bg-position', BG_POSITION[b.homeBgPosition ?? 'center'] ?? 'center');
+  st.setProperty('--home-bg-saturate', `${Math.max(0, Math.min(200, b.homeBgSaturation ?? 100))}%`);
+  st.setProperty('--home-bg-bright', `${Math.max(50, Math.min(150, b.homeBgBrightness ?? 100))}%`);
+  st.setProperty('--home-bg-hue', `${Math.max(0, Math.min(360, b.homeBgHue ?? 0))}deg`);
+  st.setProperty('--home-bg-blur', `${Math.max(0, Math.min(40, b.homeBgBlur ?? 0))}px`);
+  st.setProperty('--home-bg-dim', String(Math.max(0, Math.min(80, b.homeBgDim ?? 35)) / 100));
+  root.classList.toggle('home-bg-motion', on && b.homeBgMotion === true);
 }

@@ -18,9 +18,9 @@ import { App } from './App';
 import { installCrashReports } from './crashReports';
 import { configureSound, installClickSounds } from './sound';
 import { useStore } from './store';
-import { applyCachedTheme, applyLook, applyTheme, cacheTheme, glassFromSettings, lookFromSettings, themeFromSettings } from './theme';
+import { accentStrengthFromSettings, applyCachedTheme, applyLook, applyTheme, cacheTheme, glassFromSettings, lookFromSettings, panelOpacityFromSettings, themeFromSettings } from './theme';
 import { startNewYearWatcher } from './newYear';
-import { applyBackground, bgFromSettings, cacheBackground, pruneBackgrounds, readBgCache } from './background';
+import { applyBackground, applyHomeBackground, bgFromSettings, cacheBackground, homeBgFromSettings, pruneBackgrounds, readBgCache } from './background';
 
 installCrashReports();
 applyCachedTheme();
@@ -36,7 +36,13 @@ window.addEventListener('blur', () => { windowFocused = false; syncWindowActivit
 window.addEventListener('focus', () => { windowFocused = true; syncWindowActivity(); });
 document.addEventListener('visibilitychange', () => { windowFocused = document.hasFocus(); syncWindowActivity(); });
 syncWindowActivity();
-const cachedBg = readBgCache();
+// The early cache only paints the old design background. The new design must not show it
+// even for a frame, so remember which design was active last time.
+const DESIGN_CACHE_KEY = 'chald-home-style';
+const cachedDesign = (() => {
+  try { return localStorage.getItem(DESIGN_CACHE_KEY); } catch { return null; }
+})();
+const cachedBg = cachedDesign === 'stage' ? readBgCache() : null;
 if (cachedBg) void applyBackground(cachedBg);
 installClickSounds();
 const applySound = () => {
@@ -49,8 +55,9 @@ const applySavedTheme = () => {
   if (!s) return;
   const colors = themeFromSettings(s);
   const glass = glassFromSettings(s);
-  const panelOpacity = s.panelOpacity ?? 100;
-  const accentStrength = s.accentStrength ?? 100;
+  // Both sliders belong to the old design; the new design always uses the neutral value.
+  const panelOpacity = panelOpacityFromSettings(s);
+  const accentStrength = accentStrengthFromSettings(s);
   const key = JSON.stringify([colors, glass, panelOpacity, accentStrength]);
   if (key === themeKey) return;
   themeKey = key;
@@ -58,17 +65,26 @@ const applySavedTheme = () => {
   cacheTheme(colors, panelOpacity, accentStrength);
 };
 let bgKey = '';
+let homeBgKey = '';
 const applySavedBackground = () => {
   const s = useStore.getState().settings;
   if (!s) return;
+  try { localStorage.setItem(DESIGN_CACHE_KEY, s.homeStyle ?? 'unified'); } catch { /* cache is optional */ }
   const bg = bgFromSettings(s);
   const key = JSON.stringify(bg);
-  if (key === bgKey) return;
-  const first = bgKey === '';
-  bgKey = key;
-  void applyBackground(bg);
-  cacheBackground(bg);
-  if (first) void pruneBackgrounds(bg.bgImage);
+  if (key !== bgKey) {
+    const first = bgKey === '';
+    bgKey = key;
+    void applyBackground(bg);
+    cacheBackground(bg);
+    if (first) void pruneBackgrounds([s.bgImage, s.homeBgImage]);
+  }
+  const homeBg = homeBgFromSettings(s);
+  const homeKey = JSON.stringify(homeBg);
+  if (homeKey !== homeBgKey) {
+    homeBgKey = homeKey;
+    applyHomeBackground(homeBg);
+  }
 };
 let lookKey = '';
 const applySavedLook = () => {
