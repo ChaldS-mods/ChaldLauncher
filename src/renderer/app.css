@@ -240,6 +240,8 @@ input, select, textarea { font: inherit; color: inherit; }
 .menu { position: relative; }
 .menu__list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 210px; max-height: min(70vh, 480px); overflow-y: auto; margin: 0; padding: var(--s-1); list-style: none; background: var(--surface-2); border: var(--border-w) solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow), var(--glow); }
 .menu.is-up .menu__list { top: auto; bottom: calc(100% + 4px); }
+/* Portaled menus escape scrollable cards/panels; coordinates are computed from the trigger button. */
+.menu__list--fixed { position: fixed; right: auto; top: auto; bottom: auto; z-index: 10001; max-width: calc(100vw - 16px); }
 .menu__list button { display: flex; align-items: center; gap: var(--s-3); width: 100%; height: 36px; padding: 0 var(--s-3); background: transparent; border: 0; border-radius: var(--r-sm); text-align: left; }
 .menu__list button:hover:not(:disabled) { background: rgba(var(--accent-rgb), 0.14); }
 .menu__list .is-danger { color: var(--danger); }

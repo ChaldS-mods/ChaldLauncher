@@ -97,29 +97,75 @@ export interface MenuItem { label: string; icon: string; onClick: () => void; da
 
 export function Menu({ items }: { items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxH: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const { t } = useI18n();
+
+  // The menu is rendered in a portal with fixed positioning: instance cards live in
+  // scrollable panels (home flyouts, the instance list) that would otherwise clip it.
+  const place = useCallback(() => {
+    const btn = buttonRef.current;
+    const list = listRef.current;
+    if (!btn || !list) return;
+    const r = btn.getBoundingClientRect();
+    const margin = 8;
+    const gap = 4;
+    const width = Math.max(210, list.offsetWidth);
+    const height = Math.min(items.length * 36 + 16, 480);
+    const below = window.innerHeight - r.bottom - margin;
+    const above = r.top - margin;
+    const up = below < height + gap && above > below;
+    const maxH = Math.max(120, Math.min(480, (up ? above : below) - gap));
+    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+    const left = Math.min(Math.max(margin, r.right - width), maxLeft);
+    setPos(up
+      ? { left, bottom: window.innerHeight - r.top + gap, maxH }
+      : { left, top: r.bottom + gap, maxH });
+  }, [items.length]);
+
+  useLayoutEffect(() => { if (open) place(); }, [open, place]);
+
   useEffect(() => {
-    if (!open) return;
-    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('mousedown', h);
-    return () => window.removeEventListener('mousedown', h);
-  }, [open]);
+    if (!open) { setPos(null); return; }
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, place]);
+
   return (
-    <div className={`menu${up ? ' is-up' : ''}`} ref={ref}>
-      <button ref={buttonRef} className="icon-btn" aria-label={t('action.edit')} onClick={(e) => {
-        e.stopPropagation();
-        if (!open && buttonRef.current) {
-          const rect = buttonRef.current.getBoundingClientRect();
-          const needed = items.length * 36 + 16;
-          setUp(window.innerHeight - rect.bottom < needed && rect.top > needed);
-        }
-        setOpen((o) => !o);
-      }}><Icon name="dots" /></button>
-      {open && (
-        <ul className="menu__list" role="menu">
+    <div className="menu" ref={ref}>
+      <button
+        ref={buttonRef}
+        className="icon-btn"
+        aria-label={t('action.edit')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+      ><Icon name="dots" /></button>
+      {open && createPortal(
+        <ul
+          ref={listRef}
+          className="menu__list menu__list--fixed"
+          role="menu"
+          style={pos
+            ? { left: pos.left, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }
+            : { left: 0, top: 0, visibility: 'hidden' }}
+        >
           {items.map((it) => (
             <li key={it.label}>
               <button role="menuitem" className={it.danger ? 'is-danger' : ''} disabled={it.disabled} onClick={(e) => { e.stopPropagation(); setOpen(false); it.onClick(); }}>
@@ -127,7 +173,8 @@ export function Menu({ items }: { items: MenuItem[] }) {
               </button>
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body,
       )}
     </div>
   );
